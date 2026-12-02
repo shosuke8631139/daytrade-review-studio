@@ -188,6 +188,361 @@ def _analyze_intraday_story(today_5m: pd.DataFrame, prev_close: float) -> Dict[s
     }
 
 
+def _describe_single_candle(o: float, h: float, l: float, c: float) -> Tuple[str, str]:
+    """1本のローソク足の形を短い名称とやさしい説明に言い換える。"""
+    full = max(h - l, 1e-6)
+    body = abs(c - o)
+    body_r = body / full
+    up_r = (h - max(o, c)) / full
+    low_r = (min(o, c) - l) / full
+    is_bull = c > o
+    is_bear = c < o
+
+    if low_r >= 0.45 and up_r <= 0.28:
+        return ("下ヒゲの長い足", "安く売られた場面を下から買い戻した『下ヒゲ』が出ています")
+    if up_r >= 0.45 and low_r <= 0.28:
+        return ("上ヒゲの長い足", "高値で売りに押し戻された『上ヒゲ』が出ています")
+    if is_bull and body_r >= 0.65:
+        return ("強い陽線", "ヒゲの少ない力強い『陽線』で買いが優勢です")
+    if is_bear and body_r >= 0.65:
+        return ("強い陰線", "売り手に押し込まれた『陰線』で下げの勢いが強めです")
+    if body_r <= 0.2:
+        return ("十字線・コマ足", "買いと売りが拮抗した『迷い足』で転換の合図になりやすい形です")
+    if is_bull:
+        return ("陽線", "買いがやや勝った『陽線』です")
+    if is_bear:
+        return ("陰線", "売りがやや勝った『陰線』です")
+    return ("同値足", "始値と終値が並んだ静かな足です")
+
+
+def _build_intraday_timeline(today_5m: pd.DataFrame, prev_close: float) -> List[Dict[str, Any]]:
+    """
+    5分足を時系列で追い、『①寄り付き→②安値(下ヒゲ)→③VWAP転換→④高値(上ヒゲ)→⑤大引け』
+    のようにチャート上のピンと連動する実況ストーリーを4〜5ステップで自動生成する。
+    """
+    if today_5m is None or len(today_5m) < 4:
+        return []
+
+    n = len(today_5m)
+    circ = ["①", "②", "③", "④", "⑤", "⑥"]
+    candidates: List[Dict[str, Any]] = []
+    used_pos: List[int] = []
+
+    def is_too_close(pos: int, min_gap: int = 3) -> bool:
+        return any(abs(pos - u) < min_gap for u in used_pos)
+
+    def make_time(ts: pd.Timestamp) -> Tuple[int, str]:
+        return int(ts.timestamp()) + 9 * 3600, ts.strftime("%H:%M")
+
+    # 1) 寄り付き（最初の足 pos=0）
+    first_ts = today_5m.index[0]
+    r0 = today_5m.iloc[0]
+    o0, h0, l0, c0 = float(r0["Open"]), float(r0["High"]), float(r0["Low"]), float(r0["Close"])
+    gap_pct = ((o0 - prev_close) / prev_close * 100.0) if prev_close > 0 else 0.0
+    cname0, cdesc0 = _describe_single_candle(o0, h0, l0, c0)
+    # 最初の3本（15分）で上がったか下がったか
+    early_c = float(today_5m.iloc[min(2, n - 1)]["Close"])
+    early_dir = "そのまま上昇してスタート" if early_c > o0 * 1.003 else ("直後は下げに転じるスタート" if early_c < o0 * 0.997 else "もみ合いスタート")
+    gap_txt = f"前日比 {gap_pct:+.1f}% の" if abs(gap_pct) >= 0.4 else "前日とほぼ同じ水準の"
+    t0, tl0 = make_time(first_ts)
+    candidates.append(
+        {
+            "pos": 0,
+            "time": t0,
+            "time_label": tl0,
+            "price": _round_price(o0),
+            "position": "belowBar" if c0 >= o0 else "aboveBar",
+            "shape": "circle",
+            "color": "#38bdf8",
+            "short_tag": "寄り",
+            "title": f"寄り付き（{tl0}・{_fmt_price(o0)}）",
+            "candle_badge": cname0,
+            "story": f"{gap_txt}**{_fmt_price(o0)}**で寄り付き、{early_dir}でした。最初の5分足は「{cname0}」（{cdesc0}）。",
+        }
+    )
+    used_pos.append(0)
+
+    # 2) 当日安値（底・下ヒゲ反発チェック）
+    low_pos = int(today_5m["Low"].values.argmin())
+    if 0 < low_pos < n - 1 and not is_too_close(low_pos, 2):
+        ts_l = today_5m.index[low_pos]
+        rl = today_5m.iloc[low_pos]
+        ol, hl, ll, cl = float(rl["Open"]), float(rl["High"]), float(rl["Low"]), float(rl["Close"])
+        cn_l, cd_l = _describe_single_candle(ol, hl, ll, cl)
+        after_c = float(today_5m.iloc[min(low_pos + 3, n - 1)]["Close"])
+        rebound_pct = (after_c - ll) / max(ll, 1e-6) * 100.0
+        tl_u, tl_s = make_time(ts_l)
+        if rebound_pct >= 0.6:
+            story_l = f"**{tl_s}**に今日の安値**{_fmt_price(ll)}**まで下げましたが、ここで**{cn_l}**（{cd_l}）をつけて買いが入り、**上げに転じました**（直後に+{rebound_pct:.1f}%反発）。"
+            tag_l = "安値反発"
+        else:
+            story_l = f"売りに押されて**{tl_s}**に今日の安値**{_fmt_price(ll)}**をつけました。この足は「{cn_l}」（{cd_l}）で、ここが今日の底ラインになりました。"
+            tag_l = "安値"
+        candidates.append(
+            {
+                "pos": low_pos,
+                "time": tl_u,
+                "time_label": tl_s,
+                "price": _round_price(ll),
+                "position": "belowBar",
+                "shape": "arrowUp",
+                "color": "#10b981",
+                "short_tag": tag_l,
+                "title": f"今日の安値・反発点（{tl_s}・{_fmt_price(ll)}）",
+                "candle_badge": cn_l,
+                "story": story_l,
+            }
+        )
+        used_pos.append(low_pos)
+
+    # 3) 当日高値（天井・上ヒゲ失速チェック）
+    high_pos = int(today_5m["High"].values.argmax())
+    if 0 < high_pos < n - 1 and not is_too_close(high_pos, 2):
+        ts_h = today_5m.index[high_pos]
+        rh = today_5m.iloc[high_pos]
+        oh, hh, lh, ch = float(rh["Open"]), float(rh["High"]), float(rh["Low"]), float(rh["Close"])
+        cn_h, cd_h = _describe_single_candle(oh, hh, lh, ch)
+        after_c = float(today_5m.iloc[min(high_pos + 3, n - 1)]["Close"])
+        drop_pct = (hh - after_c) / max(hh, 1e-6) * 100.0
+        th_u, th_s = make_time(ts_h)
+        if drop_pct >= 0.6:
+            story_h = f"**{th_s}**に今日の高値**{_fmt_price(hh)}**まで買われましたが、ここで**{cn_h}**（{cd_h}）が出て利益確定の売りに押され、**下げに転じました**。"
+            tag_h = "高値天井"
+        else:
+            story_h = f"買いが続いて**{th_s}**に今日の高値**{_fmt_price(hh)}**を更新！この足は「{cn_h}」（{cd_h}）で、買い手の勢いが最も強まった場面です。"
+            tag_h = "高値"
+        candidates.append(
+            {
+                "pos": high_pos,
+                "time": th_u,
+                "time_label": th_s,
+                "price": _round_price(hh),
+                "position": "aboveBar",
+                "shape": "arrowDown",
+                "color": "#f43f5e",
+                "short_tag": tag_h,
+                "title": f"今日の高値・攻防点（{th_s}・{_fmt_price(hh)}）",
+                "candle_badge": cn_h,
+                "story": story_h,
+            }
+        )
+        used_pos.append(high_pos)
+
+    # 4) 決定的なVWAPクロス転換点（または出来高急増・長いヒゲ足）
+    vwap_event = None
+    closes = today_5m["Close"].values
+    vwaps = today_5m["VWAP"].values
+    vols = today_5m["Volume"].values
+    best_cross_vol = -1.0
+    for i in range(2, n - 2):
+        if is_too_close(i, 3):
+            continue
+        cross_up = closes[i - 1] <= vwaps[i - 1] and closes[i] > vwaps[i] * 1.001
+        cross_dn = closes[i - 1] >= vwaps[i - 1] and closes[i] < vwaps[i] * 0.999
+        if (cross_up or cross_dn) and vols[i] > best_cross_vol:
+            best_cross_vol = float(vols[i])
+            vwap_event = (i, cross_up)
+
+    if vwap_event is not None:
+        i, is_up = vwap_event
+        ts_v = today_5m.index[i]
+        rv = today_5m.iloc[i]
+        ov, hv, lv, cv, vv = float(rv["Open"]), float(rv["High"]), float(rv["Low"]), float(rv["Close"]), float(rv["VWAP"])
+        cn_v, cd_v = _describe_single_candle(ov, hv, lv, cv)
+        tv_u, tv_s = make_time(ts_v)
+        if is_up:
+            story_v = f"**{tv_s}**に「{cn_v}」で平均コストの**VWAP（{_fmt_price(vv)}）を下から上へ突破**！ここから買い手が主導権を取り戻す展開になりました。"
+            tag_v = "VWAP突破"
+            pos_v, shp_v, col_v = "belowBar", "arrowUp", "#fb923c"
+        else:
+            story_v = f"**{tv_s}**に「{cn_v}」で平均コストの**VWAP（{_fmt_price(vv)}）を割り込み**ました。今日買った人が含み損に変わりやすく、売り優勢へ傾いた分かれ目です。"
+            tag_v = "VWAP割れ"
+            pos_v, shp_v, col_v = "aboveBar", "arrowDown", "#f59e0b"
+        candidates.append(
+            {
+                "pos": i,
+                "time": tv_u,
+                "time_label": tv_s,
+                "price": _round_price(cv),
+                "position": pos_v,
+                "shape": shp_v,
+                "color": col_v,
+                "short_tag": tag_v,
+                "title": f"{tag_v}の分かれ目（{tv_s}・{_fmt_price(cv)}）",
+                "candle_badge": cn_v,
+                "story": story_v,
+            }
+        )
+        used_pos.append(i)
+    else:
+        # VWAPクロスが無い日は出来高ピークの勝負足（最初の足を除く）
+        sub_vols = vols[1 : n - 1]
+        if len(sub_vols) > 0:
+            pk = int(sub_vols.argmax()) + 1
+            if not is_too_close(pk, 3):
+                ts_p = today_5m.index[pk]
+                rp = today_5m.iloc[pk]
+                op, hp, lp, cp = float(rp["Open"]), float(rp["High"]), float(rp["Low"]), float(rp["Close"])
+                cn_p, cd_p = _describe_single_candle(op, hp, lp, cp)
+                tp_u, tp_s = make_time(ts_p)
+                candidates.append(
+                    {
+                        "pos": pk,
+                        "time": tp_u,
+                        "time_label": tp_s,
+                        "price": _round_price(cp),
+                        "position": "belowBar" if cp >= op else "aboveBar",
+                        "shape": "circle",
+                        "color": "#a855f7",
+                        "short_tag": "出来高増",
+                        "title": f"出来高が急増した勝負足（{tp_s}・{_fmt_price(cp)}）",
+                        "candle_badge": cn_p,
+                        "story": f"**{tp_s}**に今日いちばん大きな出来高が集中しました。足形は「{cn_p}」（{cd_p}）で、大口の売買が交錯したポイントです。",
+                    }
+                )
+                used_pos.append(pk)
+
+    # 5) 大引け（最後の足）
+    last_pos = n - 1
+    ts_e = today_5m.index[last_pos]
+    re = today_5m.iloc[last_pos]
+    oe, he, le, ce, ve = float(re["Open"]), float(re["High"]), float(re["Low"]), float(re["Close"]), float(re["VWAP"])
+    te_u, te_s = make_time(ts_e)
+    day_vs_open = "寄り付きより高く終えた陽線" if ce > o0 * 1.002 else ("寄り付きより安く押された陰線" if ce < o0 * 0.998 else "寄り付き付近で着地した拮抗")
+    vwap_pos_txt = "VWAPより上で引けて買い手優勢" if ce >= ve else "VWAPより下で引けて売り手優勢"
+    candidates.append(
+        {
+            "pos": last_pos,
+            "time": te_u,
+            "time_label": te_s,
+            "price": _round_price(ce),
+            "position": "aboveBar" if ce >= o0 else "belowBar",
+            "shape": "circle",
+            "color": "#94a3b8",
+            "short_tag": "引け",
+            "title": f"大引け着地（{te_s}・{_fmt_price(ce)}）",
+            "candle_badge": "1日の決着",
+            "story": f"最終は**{_fmt_price(ce)}**で取引終了。1日を通して見ると「{day_vs_open}」となり、**{vwap_pos_txt}**で終わりました。",
+        }
+    )
+
+    # 時系列（pos昇順）に並べて①②③④⑤の番号を振る
+    candidates.sort(key=lambda x: x["pos"])
+    timeline: List[Dict[str, Any]] = []
+    for idx, ev in enumerate(candidates[:5]):
+        num_sym = circ[idx]
+        timeline.append(
+            {
+                "step": idx + 1,
+                "symbol": num_sym,
+                "time": ev["time"],
+                "time_label": ev["time_label"],
+                "price": ev["price"],
+                "position": ev["position"],
+                "shape": ev["shape"],
+                "color": ev["color"],
+                "pin_text": f"{num_sym}{ev['short_tag']}",
+                "title": f"{num_sym} {ev['title']}",
+                "candle_badge": ev["candle_badge"],
+                "story": ev["story"],
+            }
+        )
+    return timeline
+
+
+def _build_daily_timeline(df_tail: pd.DataFrame) -> List[Dict[str, Any]]:
+    """日足（直近約45営業日）の転換点ストーリー（①底→②天井→③出来高急増→④今日）を作る。"""
+    if df_tail is None or len(df_tail) < 10:
+        return []
+    sub = df_tail.tail(45)
+    n = len(sub)
+    circ = ["①", "②", "③", "④"]
+    events: List[Dict[str, Any]] = []
+    used: List[int] = []
+
+    low_pos = int(sub["Low"].values.argmin())
+    high_pos = int(sub["High"].values.argmax())
+    vol_pos = int(sub["Volume"].values[:-1].argmax()) if n > 2 else 0
+
+    def add_ev(pos: int, tag: str, title_prefix: str, shape: str, position: str, color: str, extra: str) -> None:
+        if any(abs(pos - u) < 2 for u in used):
+            return
+        dt = sub.index[pos]
+        r = sub.iloc[pos]
+        o, h, l, c = float(r["Open"]), float(r["High"]), float(r["Low"]), float(r["Close"])
+        cn, cd = _describe_single_candle(o, h, l, c)
+        dstr = dt.strftime("%Y-%m-%d")
+        dshort = dt.strftime("%m/%d")
+        events.append(
+            {
+                "pos": pos,
+                "time": dstr,
+                "time_label": dshort,
+                "price": _round_price(l if position == "belowBar" else h),
+                "position": position,
+                "shape": shape,
+                "color": color,
+                "short_tag": tag,
+                "title": f"{title_prefix}（{dshort}・終値{_fmt_price(c)}）",
+                "candle_badge": cn,
+                "story": f"**{dshort}**のローソク足は「{cn}」（{cd}）。{extra}",
+            }
+        )
+        used.append(pos)
+
+    if low_pos < n - 1:
+        ll = float(sub.iloc[low_pos]["Low"])
+        add_ev(low_pos, "直近底", "直近2ヶ月の安値", "arrowUp", "belowBar", "#10b981", f"安値**{_fmt_price(ll)}**まで売られたあと、ここが下値の目安として意識されています。")
+    if high_pos < n - 1:
+        hh = float(sub.iloc[high_pos]["High"])
+        add_ev(high_pos, "直近高値", "直近2ヶ月の高値", "arrowDown", "aboveBar", "#f43f5e", f"高値**{_fmt_price(hh)}**をつけた天井ライン。ここを抜けるか跳ね返されるかが大きな節目です。")
+    if vol_pos < n - 1:
+        add_ev(vol_pos, "大商い", "出来高が最も膨らんだ日", "circle", "aboveBar", "#a855f7", "市場の注目が一気に集まって大口の売買が交錯した重要日です。")
+
+    # 最終日（今日）
+    last_dt = sub.index[-1]
+    rl = sub.iloc[-1]
+    ol, hl, ll, cl = float(rl["Open"]), float(rl["High"]), float(rl["Low"]), float(rl["Close"])
+    cnl, cdl = _describe_single_candle(ol, hl, ll, cl)
+    events.append(
+        {
+            "pos": n - 1,
+            "time": last_dt.strftime("%Y-%m-%d"),
+            "time_label": last_dt.strftime("%m/%d"),
+            "price": _round_price(cl),
+            "position": "aboveBar" if cl >= ol else "belowBar",
+            "shape": "circle",
+            "color": "#38bdf8",
+            "short_tag": "今日",
+            "title": f"今日の足（{last_dt.strftime('%m/%d')}・終値{_fmt_price(cl)}）",
+            "candle_badge": cnl,
+            "story": f"今日は「{cnl}」（{cdl}）で引けました。上の5分足タブに切り替えると、この1本の中身を5分刻みで詳しく追えます。",
+        }
+    )
+
+    events.sort(key=lambda x: x["pos"])
+    out: List[Dict[str, Any]] = []
+    for idx, ev in enumerate(events[:4]):
+        sym = circ[idx]
+        out.append(
+            {
+                "step": idx + 1,
+                "symbol": sym,
+                "time": ev["time"],
+                "time_label": ev["time_label"],
+                "price": ev["price"],
+                "position": ev["position"],
+                "shape": ev["shape"],
+                "color": ev["color"],
+                "pin_text": f"{sym}{ev['short_tag']}",
+                "title": f"{sym} {ev['title']}",
+                "candle_badge": ev["candle_badge"],
+                "story": ev["story"],
+            }
+        )
+    return out
+
+
 def _detect_signals_and_technicals(
     df: pd.DataFrame,
     vol_ratio: float,
@@ -660,6 +1015,8 @@ def analyze_all_stocks(
                 )
 
         intraday_story = _analyze_intraday_story(today_5m, prev_c)
+        intraday_timeline = _build_intraday_timeline(today_5m, prev_c)
+        daily_timeline = _build_daily_timeline(df.tail(90))
 
         turnover_daily = ((h + l + c) / 3.0) * v
         turnover_yen = intraday_story["turnover_5m"] if intraday_story.get("available") and intraday_story.get("turnover_5m", 0) > turnover_daily * 0.5 else turnover_daily
@@ -767,6 +1124,8 @@ def analyze_all_stocks(
                 "has_bullish": has_bullish,
                 "has_caution": has_caution,
                 "commentary": commentary,
+                "intraday_timeline": intraday_timeline,
+                "daily_timeline": daily_timeline,
                 "daily_chart": daily_chart_records,
                 "intraday_chart": intraday_chart_records,
             }
