@@ -1090,6 +1090,7 @@ def analyze_all_stocks(
                 "sector": item["sector"],
                 "tag": item.get("tag", ""),
                 "is_main": item.get("tag", "") == "MAIN",
+                "is_sub": item.get("tag", "") == "SUB",
                 "memo": item["memo"],
                 "trade_date": trade_date,
                 "open": _round_price(o),
