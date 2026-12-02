@@ -39,6 +39,21 @@ def generate_markdown_report(snapshot: Dict[str, Any]) -> Path:
     lines.append("> ※このレポートは学習・振り返り用であり、投資助言ではありません。")
     lines.append("")
 
+    # メイン監視銘柄サマリー
+    main_stocks = [s for s in stocks if s.get("is_main")]
+    if main_stocks:
+        lines.append(f"## 👑 メイン監視グループ（{len(main_stocks)}銘柄・売買代金順）")
+        lines.append("")
+        lines.append("| 全体順位 | コード | 銘柄名 | 帯(100株) | 終値 | 前日比 | 値幅 | 売買代金 | RSI(14) | 主なサイン |")
+        lines.append("|:---:|:---:|:---|:---:|---:|---:|---:|---:|---:|:---|")
+        for s in main_stocks:
+            sig_names = " / ".join(sig["name"] for sig in s["signals"][:2])
+            rsi_txt = f"{s['rsi14']:.0f}" if s.get("rsi14") is not None else "-"
+            lines.append(
+                f"| {s['turnover_rank']} | {s['code']} | **{s['name']}** | {s['price_band']}({s['lot_man']:.0f}万) | {_fmt_price(s['close'])} | {s['change_pct']:+.2f}% | {s['range_pct']:.2f}% | {s['turnover_oku']:,.1f}億 | {rsi_txt} | {sig_names} |"
+            )
+        lines.append("")
+
     # 業種別資金ランキング
     sec_list = summary.get("sector_ranking") or []
     if sec_list:

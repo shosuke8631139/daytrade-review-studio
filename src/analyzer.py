@@ -1088,6 +1088,8 @@ def analyze_all_stocks(
                 "config_group": item["group"] or price_band,
                 "price_band": price_band,
                 "sector": item["sector"],
+                "tag": item.get("tag", ""),
+                "is_main": item.get("tag", "") == "MAIN",
                 "memo": item["memo"],
                 "trade_date": trade_date,
                 "open": _round_price(o),

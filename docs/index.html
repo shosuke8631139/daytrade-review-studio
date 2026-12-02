@@ -231,6 +231,9 @@
     .badge-bull { background: var(--bull-soft); color: #34d399; }
     .badge-caution { background: var(--caution-soft); color: #fbbf24; }
     .badge-neutral { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+    .badge-main { background: rgba(250, 204, 21, 0.18); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.35); }
+    .tab-btn-main { color: #fde047; }
+    .tab-btn-main.active { background: rgba(250, 204, 21, 0.22); color: #fef08a; }
 
     /* Center Pane: Fixed Chart Stage (スクロールせず常に画面に見える!) */
     .chart-stage {
@@ -585,10 +588,11 @@
           <input type="text" id="searchInput" placeholder="🔍 銘柄名・コード・業種..." />
         </div>
         <div class="tab-group" id="bandTabs">
-          <button class="tab-btn active" data-band="ALL">全50</button>
+          <button class="tab-btn tab-btn-main" data-band="MAIN" id="tabMainBtn">👑メイン</button>
+          <button class="tab-btn active" data-band="ALL" id="tabAllBtn">すべて</button>
           <button class="tab-btn" data-band="A">A:30万↓</button>
           <button class="tab-btn" data-band="B">B:30-90万</button>
-          <button class="tab-btn" data-band="FAV">★お気に</button>
+          <button class="tab-btn" data-band="FAV">★</button>
         </div>
         <div class="tab-group" id="signalTabs">
           <button class="tab-btn active" data-sig="ALL">全サイン</button>
@@ -830,6 +834,13 @@
         return;
       }
       state.snapshot = data;
+      const mainCnt = data.stocks.filter(x => x.is_main).length;
+      const mainBtn = document.getElementById("tabMainBtn");
+      const allBtn = document.getElementById("tabAllBtn");
+      if (mainBtn) mainBtn.textContent = `👑メイン(${mainCnt})`;
+      if (allBtn) allBtn.textContent = `全${data.stocks.length}`;
+      const drawerBtn = document.getElementById("btnOpenDrawer");
+      if (drawerBtn) drawerBtn.textContent = `📋 銘柄 (${data.stocks.length})`;
       renderHeaderSummary();
       renderMoodAndSectors();
       if (initialCode) state.selectedCode = initialCode;
@@ -876,6 +887,7 @@
       const q = state.search.trim().toLowerCase();
       let list = [...state.snapshot.stocks];
 
+      if (state.bandFilter === "MAIN") list = list.filter(x => x.is_main);
       if (state.bandFilter === "A") list = list.filter(x => x.price_band === "A");
       if (state.bandFilter === "B") list = list.filter(x => x.price_band === "B");
       if (state.bandFilter === "FAV") list = list.filter(x => state.favs.has(x.code));
@@ -931,6 +943,7 @@
             </div>
             <div class="si-bottom">
               <div style="display:flex;gap:3px;align-items:center;overflow:hidden;">
+                ${st.is_main ? '<span class="badge badge-main">👑</span>' : ""}
                 ${bandBadgeHtml(st)}
                 ${signalBadgeHtml(st.primary_signal)}
               </div>
@@ -978,6 +991,7 @@
             <div class="sb-title">
               <span class="num muted" style="font-weight:700;">${st.code}</span>
               <h2 class="sb-name">${st.name}</h2>
+              ${st.is_main ? '<span class="badge badge-main">👑 メイン</span>' : ""}
               ${bandBadgeHtml(st)}
               <span class="badge badge-neutral">${st.sector}</span>
               ${st.signals.slice(0, 3).map(signalBadgeHtml).join("")}
@@ -1751,6 +1765,11 @@
       const params = new URLSearchParams(window.location.search);
       const urlMode = params.get("mode") || "";
       if (["5m_today", "5m_2d", "daily"].includes(urlMode)) state.chartMode = urlMode;
+      const urlBand = (params.get("band") || "").toUpperCase();
+      if (["MAIN", "ALL", "A", "B", "FAV"].includes(urlBand)) {
+        state.bandFilter = urlBand;
+        document.querySelectorAll("#bandTabs .tab-btn").forEach(b => b.classList.toggle("active", b.dataset.band === urlBand));
+      }
       const activeDate = await loadDates(params.get("date") || "");
       await loadSnapshot(activeDate, params.get("code") || "");
     })();

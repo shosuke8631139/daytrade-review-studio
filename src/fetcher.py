@@ -49,6 +49,7 @@ def load_watchlist(path: Path = CONFIG_PATH) -> List[Dict[str, str]]:
                 "name": (row.get("name") or clean_code).strip(),
                 "group": (row.get("group") or "").strip().upper(),
                 "sector": (row.get("sector") or "その他").strip(),
+                "tag": (row.get("tag") or "").strip().upper(),
                 "memo": (row.get("memo") or "").strip(),
             }
         )
