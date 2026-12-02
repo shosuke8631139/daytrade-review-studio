@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+from src.analyzer import analyze_all_stocks
+from src.fetcher import BASE_DIR, REPORTS_DIR, SNAPSHOT_DIR, fetch_all_market_data, load_watchlist
+from src.reporter import generate_markdown_report
+
+DOCS_DIR = BASE_DIR / "docs"
+STATIC_DIR = BASE_DIR / "static"
+
+
+def sync_public_site(max_days: int = 15) -> Path:
+    """GitHub Pages 等へそのまま公開できる docs/ フォルダを最新状態に同期する。"""
+    docs_snap = DOCS_DIR / "data" / "snapshots"
+    docs_rep = DOCS_DIR / "reports"
+    docs_snap.mkdir(parents=True, exist_ok=True)
+    docs_rep.mkdir(parents=True, exist_ok=True)
+
+    # index.html と Jekyll 無効化用 .nojekyll を配置
+    shutil.copy2(STATIC_DIR / "index.html", DOCS_DIR / "index.html")
+    (DOCS_DIR / ".nojekyll").write_text("", encoding="utf-8")
+
+    # 最新スナップショット＋直近 max_days 営業日分をコピー（リポジトリ肥大化防止）
+    for name in ("latest.json", "index.json"):
+        src = SNAPSHOT_DIR / name
+        if src.exists():
+            shutil.copy2(src, docs_snap / name)
+
+    dated_snaps = sorted(SNAPSHOT_DIR.glob("20*.json"), reverse=True)
+    keep_names = {p.name for p in dated_snaps[:max_days]}
+    for p in dated_snaps[:max_days]:
+        shutil.copy2(p, docs_snap / p.name)
+    for old in docs_snap.glob("20*.json"):
+        if old.name not in keep_names:
+            old.unlink(missing_ok=True)
+
+    # レポートも同様に同期
+    latest_rep = REPORTS_DIR / "latest_振り返りレポート.md"
+    if latest_rep.exists():
+        shutil.copy2(latest_rep, docs_rep / latest_rep.name)
+    dated_reps = sorted(REPORTS_DIR.glob("20*_振り返りレポート.md"), reverse=True)
+    keep_reps = {p.name for p in dated_reps[:max_days]}
+    for p in dated_reps[:max_days]:
+        shutil.copy2(p, docs_rep / p.name)
+    for old in docs_rep.glob("20*_振り返りレポート.md"):
+        if old.name not in keep_reps:
+            old.unlink(missing_ok=True)
+
+    return DOCS_DIR
+
+
+def run_pipeline(progress_callback=None):
+    watchlist = load_watchlist()
+    daily_map, intraday_map, errors = fetch_all_market_data(
+        watchlist, progress_callback=progress_callback
+    )
+    if progress_callback:
+        progress_callback(90, "ボリンジャーバンド・RSI・MACDと日本語解説を生成中...")
+    snapshot = analyze_all_stocks(watchlist, daily_map, intraday_map)
+    if progress_callback:
+        progress_callback(95, "Markdown振り返りレポートと公開用ファイルを出力中...")
+    report_path = generate_markdown_report(snapshot)
+    sync_public_site()
+    if progress_callback:
+        progress_callback(100, f"完了しました！（{snapshot['stock_count']}銘柄・基準日 {snapshot['market_date']}）")
+    return snapshot, report_path, errors
+
+
+if __name__ == "__main__":
+    def _cli_progress(pct: int, msg: str) -> None:
+        print(f"[{pct:3d}%] {msg}", flush=True)
+
+    snapshot, report_path, errors = run_pipeline(progress_callback=_cli_progress)
+    print(f"\n分析銘柄数: {snapshot['stock_count']}銘柄")
+    print(f"基準日: {snapshot['market_date']}")
+    print(f"レポート出力先: {report_path}")
+    print(f"公開用サイト出力先: {DOCS_DIR}")
+    if errors:
+        print("\n警告・スキップ:")
+        for e in errors:
+            print(f"  - {e}")
