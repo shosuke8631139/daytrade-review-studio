@@ -1270,11 +1270,19 @@ def analyze_all_stocks(
     market_date = max(latest_dates) if latest_dates else datetime.now().strftime("%Y-%m-%d")
     macro_summary = _summarize_macro(macro_map, market_date)
 
-    # 対・日経平均 相対強度（RS）を全銘柄へ付与（日付一致時のみ算出）
+    # 対・日本市場ベンチマーク（日経平均優先、遅延時はTOPIX ETFへ自動フォールバック）相対強度RSを付与
     nk = macro_summary.get("nikkei")
+    tp_etf = macro_summary.get("topix")
     for r in results:
+        bench = None
         if nk and nk.get("as_of_date") == r["trade_date"]:
-            rs_val, rs_tag, rs_label, rs_comment = _evaluate_relative_strength(r["change_pct"], nk["change_pct"])
+            bench = nk
+        elif tp_etf and tp_etf.get("as_of_date") == r["trade_date"]:
+            bench = tp_etf
+        if bench:
+            rs_val, rs_tag, rs_label, rs_comment = _evaluate_relative_strength(r["change_pct"], bench["change_pct"])
+            if bench["key"] == "topix":
+                rs_comment = rs_comment.replace("日経平均", "TOPIX（市場全体）").replace("対日経", "対市場")
             r["rs_nikkei"] = rs_val
             r["rs_tag"] = rs_tag
             r["rs_label"] = rs_label
