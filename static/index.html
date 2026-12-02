@@ -112,6 +112,32 @@
     .btn-ghost { background: var(--bg-card); color: var(--text); border: 1px solid var(--border); }
     .btn-ghost:hover { background: var(--bg-hover); }
     .btn-quiz { background: rgba(168, 85, 247, 0.18); color: #e9d5ff; border: 1px solid rgba(168, 85, 247, 0.45); }
+    .btn-mindset { background: rgba(250, 204, 21, 0.15); color: #fef08a; border: 1px solid rgba(250, 204, 21, 0.42); }
+    .btn-mindset:hover { background: rgba(250, 204, 21, 0.25); }
+    .mindset-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-left: 4px solid #facc15; border-radius: 10px; padding: 13px 14px;
+    }
+    .mindset-card h3 { margin: 0 0 4px; font-size: 14px; color: #fff; }
+    .mindset-src { font-size: 11px; color: #fde047; margin-bottom: 6px; font-weight: 600; }
+    .mindset-quote {
+      margin: 6px 0; padding: 6px 10px; border-radius: 7px;
+      background: rgba(250, 204, 21, 0.08); border-left: 2px solid rgba(250, 204, 21, 0.5);
+      font-size: 12px; color: #fef9c3; font-style: italic;
+    }
+    .mindset-act {
+      margin-top: 6px; padding: 6px 9px; border-radius: 7px;
+      background: rgba(56, 189, 248, 0.11); font-size: 12px; color: #e0f2fe;
+    }
+    .grade-row { display: flex; gap: 6px; margin-bottom: 8px; }
+    .grade-btn {
+      flex: 1; padding: 6px 4px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg-elev); color: var(--text-muted); font-size: 11.5px;
+      font-weight: 700; cursor: pointer; font-family: inherit;
+    }
+    .grade-btn.active-ap { background: rgba(16, 185, 129, 0.22); border-color: #10b981; color: #6ee7b7; }
+    .grade-btn.active-b { background: rgba(56, 189, 248, 0.2); border-color: #38bdf8; color: #bae6fd; }
+    .grade-btn.active-pass { background: rgba(245, 158, 11, 0.2); border-color: #f59e0b; color: #fde68a; }
 
     /* ===== Progress Banner ===== */
     #progressBarWrap {
@@ -556,6 +582,7 @@
     <div class="header-meta">
       <div class="market-pills" id="marketPills"></div>
       <select id="dateSelect" title="過去の振り返り日を選択"></select>
+      <button class="btn btn-mindset" id="btnMindset">🧭 プロの心得</button>
       <button class="btn btn-quiz" id="btnQuiz">🎯 クイズ</button>
       <button class="btn btn-ghost" id="btnGuide">📖 見方ガイド</button>
       <button class="btn btn-ghost" id="btnReport">📄 レポート</button>
@@ -667,6 +694,17 @@
     </div>
   </div>
 
+  <!-- 🧭 世界のトップトレーダーに学ぶ「本質的な心得」モーダル -->
+  <div class="modal-backdrop" id="mindsetModal">
+    <div class="modal-box" style="max-width:820px;">
+      <div class="modal-head">
+        <h2>🧭 世界のトップトレーダーに学ぶ「7つの本質的な心得」</h2>
+        <button class="btn btn-ghost" onclick="closeModal('mindsetModal')">✕ 閉じる</button>
+      </div>
+      <div class="modal-body" id="mindsetModalBody"></div>
+    </div>
+  </div>
+
   <div id="toast"></div>
 
   <script>
@@ -720,6 +758,7 @@
       fav: "dtstudio_favs_v1",
       memo: "dtstudio_memos_v1",
       check: "dtstudio_checks_v1",
+      grade: "dtstudio_grades_v1",
       sub: "dtstudio_submode_v1",
     };
     const loadLS = (k, fb) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } };
@@ -749,6 +788,7 @@
       favs: new Set(loadLS(LS_KEYS.fav, [])),
       memos: loadLS(LS_KEYS.memo, {}),
       checks: loadLS(LS_KEYS.check, {}),
+      grades: loadLS(LS_KEYS.grade, {}),
       chartCtx: null,
     };
 
@@ -1185,16 +1225,29 @@
         const studyKey = `${st.trade_date}_${st.code}`;
         const savedChecks = new Set(state.checks[studyKey] || []);
         const savedMemo = state.memos[studyKey] || "";
+        const savedGrade = state.grades[studyKey] || "";
         const checkItems = [
-          "①寄り付き〜最初の15分の値動きをチャートで確認した",
-          "下ヒゲ・上ヒゲで方向が切り替わった足を見つけた",
-          "VWAP・ボリンジャーバンド（±2σ）との位置関係を見た",
-          "翌日の『上の壁・下の支え』ラインを1つ覚えた",
+          "「誰が儲かり、誰が苦しんでいるか（VWAP・ヒゲの心理）」を想像した",
+          "もし逆方向へ行った場合、どこを割ったら撤退か（防御ライン）を確認した",
+          "今日の形が「A+級」か「見送り（パス）が正解」か自分なりに判定した",
+          "結果ではなく手順（プロセス）の気づきを1行PlayBookメモに残した",
         ];
         body.innerHTML = `
           <article class="com-card">
             <h3 style="justify-content:space-between;">
-              <span>✅ 振り返りチェックリスト</span>
+              <span>🏆 今日のセットアップ評価（PlayBook）</span>
+              <button class="btn btn-mindset" style="padding:2px 7px;font-size:10.5px;" onclick="openMindsetModal()">🧭 プロの心得</button>
+            </h3>
+            <div class="muted" style="font-size:11.5px;margin-bottom:7px;">Lance Breitstein流：「手を出さない（見送り）」も一流の判断です。</div>
+            <div class="grade-row">
+              <button class="grade-btn ${savedGrade === "A+" ? "active-ap" : ""}" onclick="setGrade('${studyKey}', 'A+')">✨ A+（お手本）</button>
+              <button class="grade-btn ${savedGrade === "B" ? "active-b" : ""}" onclick="setGrade('${studyKey}', 'B')">👌 B（普通）</button>
+              <button class="grade-btn ${savedGrade === "PASS" ? "active-pass" : ""}" onclick="setGrade('${studyKey}', 'PASS')">🛡️ 見送り正解</button>
+            </div>
+          </article>
+          <article class="com-card">
+            <h3 style="justify-content:space-between;">
+              <span>✅ プロ式・プロセス振り返りチェック</span>
               <span id="checkStamp">${savedChecks.size >= 4 ? '<span class="stamp-done">🔥 復習完了！</span>' : `<span class="muted num">${savedChecks.size}/4</span>`}</span>
             </h3>
             ${checkItems.map((txt, idx) => `
@@ -1205,10 +1258,10 @@
             `).join("")}
           </article>
           <article class="com-card">
-            <h3>📝 自分の気づき・1行メモ（端末に自動保存）</h3>
-            <textarea class="memo-area" placeholder="例：②の10:05に長い上ヒゲが出てから下げに転じた。次はVWAP割れで飛びつかないようにしよう！" oninput="saveMyMemo('${studyKey}', this.value)">${savedMemo.replace(/</g, "&lt;")}</textarea>
+            <h3>📝 マイPlayBook 1行メモ（端末に自動保存）</h3>
+            <textarea class="memo-area" placeholder="例：②の10:05に長い上ヒゲ→VWAP割れで買い手が捕まった形。次回はVWAPを割ったら深追いせず見送る！" oninput="saveMyMemo('${studyKey}', this.value)">${savedMemo.replace(/</g, "&lt;")}</textarea>
             <div style="margin-top:8px;display:flex;gap:6px;">
-              <button class="btn btn-share" style="flex:1;justify-content:center;" onclick="shareToFriends('${st.code}')">🔗 メモ付きで仲間にシェア</button>
+              <button class="btn btn-share" style="flex:1;justify-content:center;" onclick="shareToFriends('${st.code}')">🔗 評価＆メモ付きで仲間にシェア</button>
             </div>
           </article>
           <article class="com-card">
@@ -1284,6 +1337,12 @@
     function saveMyMemo(key, val) {
       state.memos[key] = val;
       saveLS(LS_KEYS.memo, state.memos);
+    }
+    function setGrade(key, grade) {
+      state.grades[key] = state.grades[key] === grade ? "" : grade;
+      saveLS(LS_KEYS.grade, state.grades);
+      const st = getCurrentStock();
+      if (st) renderStoryPane(st);
     }
 
     function setChartMode(mode) {
@@ -1689,17 +1748,117 @@
 
     function closeModal(id) { document.getElementById(id).classList.remove("open"); }
 
+    // ===== 🧭 世界のトップトレーダーに学ぶ「7つの本質的な心得」 =====
+    function openMindsetModal() {
+      const rules = [
+        {
+          no: "心得 1",
+          title: "動く銘柄（Stocks in Play）以外は見ない",
+          src: "Mike Bellafiore（NYプロップファーム SMB Capital 共同創業者 / 『One Good Trade』）",
+          quote: "「何千ものチャートを闇雲に見るな。今日いちばん材料と機関投資家のお金が集まっている『Stocks in Play』だけに集中せよ。」",
+          body: "お金が集まっていない銘柄は値幅も方向感も出にくく、ただのノイズに振り回されがちです。戦う場所（市場の主役）を選ぶだけで、チャートの素直さは劇的に変わります。",
+          act: "このツールでは：まず『🏆東証TOP』や売買代金順・出来高急増倍率を見て、「今日、市場のお金がどこに集まったか」を1分で確認する習慣をつけましょう。",
+        },
+        {
+          no: "心得 2",
+          title: "「当てにいく」のをやめ、確率と期待値（EV）で考える",
+          src: "Mark Douglas（『Trading in the Zone』） / Kristjan Kullamägi（Qullamaggie） / Adam Grimes",
+          quote: "「次に何が起きるかを知る必要はない。勝率25〜35%でも、損を小さく・勝ちを大きくすれば莫大な資産を築ける。」",
+          body: "相場では何が起きてもおかしくなく、優位性のある形でも勝ち負けはランダムな順番で来ます。1回の勝ち負けで落ち込むのをやめ、「20〜30回ワンセットの確率ゲーム」として捉えるのがプロの頭の中です。",
+          act: "このツールでは：「100%当たるサイン」を探すのではなく、「損切り幅に対してどれだけ素直な値幅が出たか」を過去データで観察しましょう。",
+        },
+        {
+          no: "心得 3",
+          title: "最高の攻撃より「最高の防御」をせよ（負け組はナンピンする）",
+          src: "Paul Tudor Jones（『Market Wizards』） / Mark Minervini（全米投資選手権2度優勝）",
+          quote: "「Losers Average Losers（負け組はナンピンする）。いくら儲かるかより先に、どこで間違いを認めて逃げるかを決めよ。」",
+          body: "『そのうち戻るはず』という希望（Hope）は相場でもっとも危険な感情です。価格が下がるのは市場が『見立てが違うよ』と教えてくれているサイン。小さく撤退できる人だけが長く生き残ります。",
+          act: "このツールでは：チャートを見るとき必ず『ここ（VWAP・直近安値・節目）を割ったら撤退すべきだったな』という防御ラインをセットで確認しましょう。",
+        },
+        {
+          no: "心得 4",
+          title: "「手を出さない（Sitting on Hands）」も一流の技術",
+          src: "Lance Breitstein（Trillium Trading 歴代トップ・通算1億ドル超） / Mark Minervini（Progressive Exposure）",
+          quote: "「ポーカーで強い手札（Aのペア）が来るまで何時間も静かに降り続けるように、退屈しのぎのC級トレードを徹底的に捨てよ。」",
+          body: "方向感のない相場や自分の得意パターンでない日に無理をすると資金を削られます。噛み合わない相場では最小化または休む。一番得意なA+の形が来たときだけ本気を出すのがプロの鉄則です。",
+          act: "このツールでは：『✅ 復習・メモ』タブで『🛡️ 見送り正解』と判定する練習をしましょう。「やらなくてよかった！」と思えること自体が大きな成長です。",
+        },
+        {
+          no: "心得 5",
+          title: "チャートの形ではなく「誰が儲かり、誰が苦しんでいるか」を見る",
+          src: "Lance Breitstein / Brian Shannon（『Anchored VWAP』著者）",
+          quote: "「株価は教科書パターンを褒めるために動くのではない。誰かが追い詰められ（トラップされ）、注文を投げざるを得なくなることで動く。」",
+          body: "VWAPはただの線ではなく『今日参加した全員の平均コスト（安心と恐怖の境界線）』です。長い上ヒゲは高値で飛びついて捕まった人たちの痛み、長い下ヒゲは安く売らされたあとの買い戻しの跡です。",
+          act: "このツールでは：右の『🎬 値動き実況（①〜⑤）』を追いながら、「この瞬間に買った人は今うれしいのか、苦しいのか？」を想像して見てみてください。",
+        },
+        {
+          no: "心得 6",
+          title: "「結果」と「プロセス」を分離せよ（One Good Trade）",
+          src: "Mike Bellafiore / Lance Breitstein / Dr. Brett Steenbarger",
+          quote: "「ルールを守って負けたのは『合格トレード』。ルールを破って偶然勝ったのは、次の大損を生む『最悪の毒』である。」",
+          body: "1回の損益は運に左右されますが、『手順を守れたか』は100%自分でコントロールできます。プロは今日の金額ではなく、自分のルール通りに行動できたか（プロセス点）で自分を評価します。",
+          act: "このツールでは：『✅ 復習・メモ』のプロセスチェックを使って、「結果ではなく手順どおりにチャートを読めたか」を振り返りましょう。",
+        },
+        {
+          no: "心得 7",
+          title: "本当の実力は「市場が閉まった後の振り返り」で作られる",
+          src: "Mike Bellafiore（『The PlayBook』） / Dr. Brett Steenbarger（『TraderFeed』） / Kristjan Kullamägi",
+          quote: "「95%の人はチャート分析だけをして、自分自身のクセを分析する時間を0%にしている。誰かの予想ではなく、何千枚ものチャートを自分で研究した人だけが本物の目を手に入れる。」",
+          body: "一流スポーツ選手が試合後にビデオを見返すように、引け後の振り返りで『自分だけの勝ちパターン図鑑（PlayBook）』と『やりがちな失敗クセ』を積み上げることで、相場観は複利で伸びていきます。",
+          act: "このツールでは：毎日たった5分でOK！気になる2〜3銘柄を①〜⑤実況で復習し、1行メモを残して仲間とシェアするだけで、1年後には驚くほどチャートが読めるようになります。",
+        },
+      ];
+
+      // 日替わり「今日の1日1訓」
+      const dayIdx = (new Date().getDate()) % rules.length;
+      const todayRule = rules[dayIdx];
+
+      document.getElementById("mindsetModalBody").innerHTML = `
+        <div style="background:linear-gradient(135deg, rgba(250,204,21,0.14), rgba(56,189,248,0.12));border:1px solid rgba(250,204,21,0.4);border-radius:12px;padding:13px 15px;">
+          <div style="font-size:11.5px;font-weight:700;color:#fde047;margin-bottom:3px;">✨ 今日の1日1訓（${todayRule.no}）</div>
+          <div style="font-size:15px;font-weight:700;color:#fff;margin-bottom:4px;">${todayRule.title}</div>
+          <div style="font-size:12.5px;color:#e2e8f0;">${todayRule.quote}</div>
+        </div>
+
+        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:11px 14px;font-size:12.5px;color:#dbe6f5;">
+          <strong style="color:#fff;">⏱️ 海外プロ直伝・毎日の5分振り返りルーティン</strong><br/>
+          ① <strong>『🏆東証TOP』</strong>と業種資金バーで「今日お金が集まった場所」をつかむ（1分）→
+          ② 気になる2〜3銘柄を<strong>『①〜⑤実況』</strong>で追い「誰が儲かり誰が苦しいか・撤退ラインはどこか」を見る（2分）→
+          ③ <strong>『✅ 復習・メモ』</strong>でA+／見送り評価と1行PlayBookメモを残す（1分）→
+          ④ 気になった1銘柄を<strong>『🔗 シェア』</strong>して仲間と視点を交換（1分）
+        </div>
+
+        ${rules.map(r => `
+          <article class="mindset-card">
+            <div class="mindset-src">${r.no} ｜ ${r.src}</div>
+            <h3>${r.title}</h3>
+            <div class="mindset-quote">${r.quote}</div>
+            <p style="margin:5px 0 0;font-size:12.8px;color:#dbe6f5;line-height:1.7;">${r.body}</p>
+            <div class="mindset-act">🧭 <strong>${r.act}</strong></div>
+          </article>
+        `).join("")}
+
+        <div style="font-size:11.5px;color:var(--text-muted);text-align:center;">
+          ※海外の一流トレーダー・プロップファームの英語一次文献・著書・ブログをもとに学習用に体系化したものです（投資助言ではありません）。
+        </div>
+      `;
+      document.getElementById("mindsetModal").classList.add("open");
+    }
+
     async function shareToFriends(code) {
       const st = state.snapshot.stocks.find(x => x.code === code);
       if (!st) return;
       const url = `${window.location.origin}${window.location.pathname}?date=${encodeURIComponent(st.trade_date)}&code=${encodeURIComponent(st.code)}&mode=${encodeURIComponent(state.chartMode)}`;
       const memo = (state.memos[`${st.trade_date}_${st.code}`] || "").trim();
+      const grade = state.grades[`${st.trade_date}_${st.code}`] || "";
+      const gradeLabel = grade === "A+" ? "✨A+（お手本）" : grade === "B" ? "👌B（普通）" : grade === "PASS" ? "🛡️見送り正解" : "";
       const lines = [
         `【${st.trade_date} 今日の注目チャート👀】`,
         `${st.code} ${st.name}（${st.sector}） ${fmtPrice(st.close)}（${fmtSignedPct(st.change_pct)} / 値幅${st.range_pct.toFixed(1)}%）`,
-        `💰 売買代金 ${fmtOku(st.turnover_oku)}（${st.turnover_rank}位） / サイン：${st.signals.slice(0, 2).map(s => s.name).join(" / ")}`,
+        `💰 売買代金 ${fmtOku(st.turnover_oku)}（${st.tse_rank ? `東証${st.tse_rank}位` : `${st.turnover_rank}位`}） / サイン：${st.signals.slice(0, 2).map(s => s.name).join(" / ")}`,
       ];
-      if (memo) lines.push(`📝 ひとことメモ：${memo}`);
+      if (gradeLabel) lines.push(`🏆 自己評価：${gradeLabel}`);
+      if (memo) lines.push(`📝 PlayBookメモ：${memo}`);
       lines.push(`①〜⑤の値動き実況とチャート、みんなはどう読む？👇`, url);
       await navigator.clipboard.writeText(lines.join("\n"));
       showToast("仲間シェア用テキスト＋直リンクURLをコピーしました！");
@@ -1750,6 +1909,7 @@
     });
     document.getElementById("btnRefresh").addEventListener("click", triggerRefresh);
     document.getElementById("btnReport").addEventListener("click", copyLatestReport);
+    document.getElementById("btnMindset").addEventListener("click", openMindsetModal);
     document.getElementById("btnGuide").addEventListener("click", () => openGuideModal());
     document.getElementById("btnQuiz").addEventListener("click", openQuizModal);
     document.getElementById("dateSelect").addEventListener("change", e => loadSnapshot(e.target.value));
@@ -1783,7 +1943,7 @@
         e.preventDefault(); selectStock(state.filtered[idx + 1].code);
       } else if (e.key === "ArrowUp" && idx > 0) {
         e.preventDefault(); selectStock(state.filtered[idx - 1].code);
-      } else if (e.key === "Escape") { closeModal("guideModal"); closeModal("quizModal"); }
+      } else if (e.key === "Escape") { closeModal("guideModal"); closeModal("quizModal"); closeModal("mindsetModal"); }
     });
 
     (async () => {
