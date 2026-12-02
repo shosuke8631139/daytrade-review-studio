@@ -82,16 +82,18 @@ def generate_markdown_report(snapshot: Dict[str, Any]) -> Path:
             )
         lines.append("")
 
-    # 1. 売買代金トップ10
-    lines.append("## 1. 今日の売買代金トップ10（お金がいちばん動いた主役）")
+    # 1. 東証売買代金トップ15（本物の東証順位）
+    lines.append("## 1. 🏆 東証・売買代金ランキング TOP15（今日いちばんお金が動いた主役）")
     lines.append("")
-    lines.append("| 順位 | コード | 銘柄名 | 帯(100株) | 終値 | 前日比 | 値幅 | 売買代金 | RSI(14) | 主なサイン |")
-    lines.append("|:---:|:---:|:---|:---:|---:|---:|---:|---:|---:|:---|")
-    for s in stocks[:10]:
+    lines.append("| 順位 | 東証順位 | コード | 銘柄名 | 帯(100株) | 終値 | 前日比 | 値幅 | 売買代金 | RSI(14) | 主なサイン |")
+    lines.append("|:---:|:---:|:---:|:---|:---:|---:|---:|---:|---:|---:|:---|")
+    for s in stocks[:15]:
         sig_names = " / ".join(sig["name"] for sig in s["signals"][:2])
         rsi_txt = f"{s['rsi14']:.0f}" if s.get("rsi14") is not None else "-"
+        tse_txt = f"🏆東証{s['tse_rank']}位" if s.get("tse_rank") else "-"
+        new_mark = " 🆕" if s.get("is_dynamic") else ""
         lines.append(
-            f"| {s['turnover_rank']} | {s['code']} | **{s['name']}** | {s['price_band']}({s['lot_man']:.0f}万) | {_fmt_price(s['close'])} | {s['change_pct']:+.2f}% | {s['range_pct']:.2f}% | {s['turnover_oku']:,.1f}億 | {rsi_txt} | {sig_names} |"
+            f"| {s['turnover_rank']} | {tse_txt} | {s['code']} | **{s['name']}**{new_mark} | {s['price_band']}({s['lot_man']:.0f}万) | {_fmt_price(s['close'])} | {s['change_pct']:+.2f}% | {s['range_pct']:.2f}% | {s['turnover_oku']:,.1f}億 | {rsi_txt} | {sig_names} |"
         )
     lines.append("")
 

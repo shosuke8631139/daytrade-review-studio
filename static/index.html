@@ -233,10 +233,14 @@
     .badge-neutral { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
     .badge-main { background: rgba(250, 204, 21, 0.18); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.35); }
     .badge-sub { background: rgba(34, 211, 238, 0.18); color: #67e8f9; border: 1px solid rgba(34, 211, 238, 0.38); }
+    .badge-tse { background: rgba(251, 146, 60, 0.18); color: #fdba74; border: 1px solid rgba(251, 146, 60, 0.4); }
+    .badge-new { background: rgba(244, 63, 94, 0.18); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.38); }
     .tab-btn-main { color: #fde047; }
     .tab-btn-main.active { background: rgba(250, 204, 21, 0.22); color: #fef08a; }
     .tab-btn-sub { color: #67e8f9; }
     .tab-btn-sub.active { background: rgba(34, 211, 238, 0.22); color: #cffafe; }
+    .tab-btn-tse { color: #fdba74; }
+    .tab-btn-tse.active { background: rgba(251, 146, 60, 0.24); color: #ffedd5; }
 
     /* Center Pane: Fixed Chart Stage (スクロールせず常に画面に見える!) */
     .chart-stage {
@@ -592,14 +596,15 @@
         </div>
         <div id="bandTabs" style="display:flex;flex-direction:column;gap:4px;">
           <div class="tab-group">
+            <button class="tab-btn tab-btn-tse" data-band="TSE" id="tabTseBtn">🏆東証TOP</button>
             <button class="tab-btn tab-btn-main" data-band="MAIN" id="tabMainBtn">👑メイン</button>
             <button class="tab-btn tab-btn-sub" data-band="SUB" id="tabSubBtn">⚡別枠</button>
-            <button class="tab-btn active" data-band="ALL" id="tabAllBtn">すべて</button>
           </div>
           <div class="tab-group">
+            <button class="tab-btn active" data-band="ALL" id="tabAllBtn">すべて</button>
             <button class="tab-btn" data-band="A">A:30万↓</button>
             <button class="tab-btn" data-band="B">B:30-90万</button>
-            <button class="tab-btn" data-band="FAV">★お気に</button>
+            <button class="tab-btn" data-band="FAV">★</button>
           </div>
         </div>
         <div class="tab-group" id="signalTabs">
@@ -844,9 +849,12 @@
       state.snapshot = data;
       const mainCnt = data.stocks.filter(x => x.is_main).length;
       const subCnt = data.stocks.filter(x => x.is_sub).length;
+      const tseCnt = data.stocks.filter(x => x.in_tse_top).length;
       const mainBtn = document.getElementById("tabMainBtn");
       const subBtn = document.getElementById("tabSubBtn");
+      const tseBtn = document.getElementById("tabTseBtn");
       const allBtn = document.getElementById("tabAllBtn");
+      if (tseBtn) tseBtn.textContent = `🏆東証(${tseCnt})`;
       if (mainBtn) mainBtn.textContent = `👑メイン(${mainCnt})`;
       if (subBtn) subBtn.textContent = `⚡別枠(${subCnt})`;
       if (allBtn) allBtn.textContent = `全${data.stocks.length}`;
@@ -898,6 +906,7 @@
       const q = state.search.trim().toLowerCase();
       let list = [...state.snapshot.stocks];
 
+      if (state.bandFilter === "TSE") list = list.filter(x => x.in_tse_top);
       if (state.bandFilter === "MAIN") list = list.filter(x => x.is_main);
       if (state.bandFilter === "SUB") list = list.filter(x => x.is_sub);
       if (state.bandFilter === "A") list = list.filter(x => x.price_band === "A");
@@ -913,7 +922,13 @@
         list = list.filter(x => x.code.toLowerCase().includes(q) || x.name.toLowerCase().includes(q) || x.sector.toLowerCase().includes(q));
       }
 
-      if (state.sortBy === "turnover") list.sort((a, b) => b.turnover_oku - a.turnover_oku);
+      if (state.sortBy === "turnover") {
+        if (state.bandFilter === "TSE") {
+          list.sort((a, b) => (a.tse_rank ?? 9999) - (b.tse_rank ?? 9999));
+        } else {
+          list.sort((a, b) => b.turnover_oku - a.turnover_oku);
+        }
+      }
       if (state.sortBy === "daytrade") list.sort((a, b) => b.daytrade_score - a.daytrade_score);
       if (state.sortBy === "range") list.sort((a, b) => b.range_pct - a.range_pct);
       if (state.sortBy === "vol_ratio") list.sort((a, b) => b.vol_ratio - a.vol_ratio);
@@ -945,7 +960,7 @@
             <div class="si-top">
               <div class="si-left">
                 <button class="fav-star ${favOn}" onclick="toggleFav('${st.code}', event)">${favOn ? "★" : "☆"}</button>
-                <span class="rank-num num">#${idx + 1}</span>
+                <span class="rank-num num">${state.bandFilter === "TSE" && st.tse_rank ? `東${st.tse_rank}` : `#${idx + 1}`}</span>
                 <span class="si-name">${st.name}</span>
               </div>
               <div class="si-price num">
@@ -955,7 +970,8 @@
             </div>
             <div class="si-bottom">
               <div style="display:flex;gap:3px;align-items:center;overflow:hidden;">
-                ${st.is_main ? '<span class="badge badge-main">👑</span>' : st.is_sub ? '<span class="badge badge-sub">⚡</span>' : ""}
+                ${st.tse_rank && st.tse_rank <= 50 ? `<span class="badge badge-tse">🏆東証${st.tse_rank}位</span>` : ""}
+                ${st.is_main ? '<span class="badge badge-main">👑</span>' : st.is_sub ? '<span class="badge badge-sub">⚡</span>' : st.is_dynamic ? '<span class="badge badge-new">🆕</span>' : ""}
                 ${bandBadgeHtml(st)}
                 ${signalBadgeHtml(st.primary_signal)}
               </div>
@@ -1003,7 +1019,8 @@
             <div class="sb-title">
               <span class="num muted" style="font-weight:700;">${st.code}</span>
               <h2 class="sb-name">${st.name}</h2>
-              ${st.is_main ? '<span class="badge badge-main">👑 メイン</span>' : st.is_sub ? '<span class="badge badge-sub">⚡ 別枠</span>' : ""}
+              ${st.tse_rank ? `<span class="badge badge-tse num">🏆 東証売買代金 ${st.tse_rank}位</span>` : ""}
+              ${st.is_main ? '<span class="badge badge-main">👑 メイン</span>' : st.is_sub ? '<span class="badge badge-sub">⚡ 別枠</span>' : st.is_dynamic ? '<span class="badge badge-new">🆕 今日ランクイン</span>' : ""}
               ${bandBadgeHtml(st)}
               <span class="badge badge-neutral">${st.sector}</span>
               ${st.signals.slice(0, 3).map(signalBadgeHtml).join("")}
@@ -1778,7 +1795,7 @@
       const urlMode = params.get("mode") || "";
       if (["5m_today", "5m_2d", "daily"].includes(urlMode)) state.chartMode = urlMode;
       const urlBand = (params.get("band") || "").toUpperCase();
-      if (["MAIN", "SUB", "ALL", "A", "B", "FAV"].includes(urlBand)) {
+      if (["TSE", "MAIN", "SUB", "ALL", "A", "B", "FAV"].includes(urlBand)) {
         state.bandFilter = urlBand;
         document.querySelectorAll("#bandTabs .tab-btn").forEach(b => b.classList.toggle("active", b.dataset.band === urlBand));
       }

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from src.analyzer import analyze_all_stocks
 from src.fetcher import BASE_DIR, REPORTS_DIR, SNAPSHOT_DIR, fetch_all_market_data, load_watchlist
+from src.ranking import fetch_tse_turnover_ranking, merge_watchlist_with_tse_ranking
 from src.reporter import generate_markdown_report
 
 DOCS_DIR = BASE_DIR / "docs"
@@ -52,7 +53,13 @@ def sync_public_site(max_days: int = 15) -> Path:
 
 
 def run_pipeline(progress_callback=None):
-    watchlist = load_watchlist()
+    base_watchlist = load_watchlist()
+    if progress_callback:
+        progress_callback(3, "東証・全市場の最新売買代金ランキング（1〜100位）を取得中...")
+    tse_ranking = fetch_tse_turnover_ranking(pages=2, exclude_etf=True)
+    watchlist = merge_watchlist_with_tse_ranking(
+        base_watchlist, tse_ranking, top_overall_keep=10, max_under_90man=35
+    )
     daily_map, intraday_map, errors = fetch_all_market_data(
         watchlist, progress_callback=progress_callback
     )

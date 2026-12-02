@@ -1020,7 +1020,9 @@ def analyze_all_stocks(
 
         turnover_daily = ((h + l + c) / 3.0) * v
         turnover_yen = intraday_story["turnover_5m"] if intraday_story.get("available") and intraday_story.get("turnover_5m", 0) > turnover_daily * 0.5 else turnover_daily
-        turnover_oku = round(turnover_yen / 1e8, 2)
+        turnover_oku = item.get("tse_turnover_oku") if item.get("tse_turnover_oku") else round(turnover_yen / 1e8, 2)
+        if item.get("tse_turnover_oku"):
+            turnover_yen = float(item["tse_turnover_oku"]) * 1e8
 
         lot_man = round((c * 100.0) / 10000.0, 1)
         if lot_man <= 30.0:
@@ -1091,6 +1093,9 @@ def analyze_all_stocks(
                 "tag": item.get("tag", ""),
                 "is_main": item.get("tag", "") == "MAIN",
                 "is_sub": item.get("tag", "") == "SUB",
+                "tse_rank": item.get("tse_rank"),
+                "in_tse_top": bool(item.get("in_tse_top", False)),
+                "is_dynamic": bool(item.get("is_dynamic", False)),
                 "memo": item["memo"],
                 "trade_date": trade_date,
                 "open": _round_price(o),
