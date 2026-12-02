@@ -6,3 +6,4 @@ venv/
 Thumbs.db
 data/daily/
 data/intraday/
+data/macro/

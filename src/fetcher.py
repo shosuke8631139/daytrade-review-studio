@@ -12,12 +12,21 @@ CONFIG_PATH = BASE_DIR / "config" / "watchlist.csv"
 DATA_DIR = BASE_DIR / "data"
 DAILY_DIR = DATA_DIR / "daily"
 INTRADAY_DIR = DATA_DIR / "intraday"
+MACRO_DIR = DATA_DIR / "macro"
 SNAPSHOT_DIR = DATA_DIR / "snapshots"
 REPORTS_DIR = BASE_DIR / "reports"
 
+MACRO_SPECS = [
+    {"key": "nikkei", "ticker": "^N225", "name": "日経平均", "is_overnight": False, "unit": "円"},
+    {"key": "topix", "ticker": "1306.T", "name": "TOPIX", "is_overnight": False, "unit": "円"},
+    {"key": "usdjpy", "ticker": "JPY=X", "name": "ドル円", "is_overnight": False, "unit": "円"},
+    {"key": "nasdaq", "ticker": "^IXIC", "name": "米ナスダック", "is_overnight": True, "unit": "pt"},
+    {"key": "sox", "ticker": "^SOX", "name": "米SOX半導体", "is_overnight": True, "unit": "pt"},
+]
+
 
 def ensure_directories() -> None:
-    for d in (DAILY_DIR, INTRADAY_DIR, SNAPSHOT_DIR, REPORTS_DIR):
+    for d in (DAILY_DIR, INTRADAY_DIR, MACRO_DIR, SNAPSHOT_DIR, REPORTS_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
 
@@ -206,3 +215,61 @@ def fetch_all_market_data(
 
     report(88, "データの保存が完了しました。ローソク足と解説を分析中...")
     return daily_map, intraday_map, errors
+
+
+def fetch_macro_indicators() -> Dict[str, pd.DataFrame]:
+    """日経平均・TOPIX ETF・ドル円・米ナスダック・米SOX指数を無料取得して保存する。"""
+    ensure_directories()
+    macro_map: Dict[str, pd.DataFrame] = {}
+    tickers = [m["ticker"] for m in MACRO_SPECS]
+    try:
+        dl = yf.download(
+            tickers=tickers,
+            period="1mo",
+            interval="1d",
+            group_by="ticker",
+            auto_adjust=False,
+            threads=True,
+            progress=False,
+        )
+    except Exception:
+        dl = pd.DataFrame()
+
+    for spec in MACRO_SPECS:
+        t = spec["ticker"]
+        key = spec["key"]
+        df = pd.DataFrame()
+        if dl is not None and not dl.empty:
+            try:
+                if isinstance(dl.columns, pd.MultiIndex):
+                    if t in dl.columns.get_level_values(0):
+                        sub = dl[t].copy()
+                    elif t in dl.columns.get_level_values(1):
+                        sub = dl.xs(t, axis=1, level=1).copy()
+                    else:
+                        sub = pd.DataFrame()
+                else:
+                    sub = dl.copy()
+                if not sub.empty and "Close" in sub.columns:
+                    sub["Close"] = pd.to_numeric(sub["Close"], errors="coerce")
+                    sub = sub.dropna(subset=["Close"])
+                    for col in ("Open", "High", "Low"):
+                        if col not in sub.columns:
+                            sub[col] = sub["Close"]
+                        else:
+                            sub[col] = pd.to_numeric(sub[col], errors="coerce").fillna(sub["Close"])
+                    sub["Volume"] = pd.to_numeric(sub.get("Volume", 0), errors="coerce").fillna(0)
+                    df = sub[["Open", "High", "Low", "Close", "Volume"]].copy()
+                    df = _normalize_index_jst(df, is_intraday=False)
+            except Exception:
+                df = pd.DataFrame()
+        if not df.empty:
+            saved = _save_and_merge_csv(df, MACRO_DIR / f"{key}.csv", is_intraday=False)
+            macro_map[key] = saved
+        elif (MACRO_DIR / f"{key}.csv").exists():
+            try:
+                old = pd.read_csv(MACRO_DIR / f"{key}.csv", index_col=0, parse_dates=True)
+                macro_map[key] = _normalize_index_jst(old, is_intraday=False)
+            except Exception:
+                pass
+    return macro_map

@@ -32,7 +32,17 @@ def generate_markdown_report(snapshot: Dict[str, Any]) -> Path:
     lines.append(
         f"- **50銘柄の地合い**: 上昇 **{summary['up_count']}** / 下落 **{summary['down_count']}** / 変わらず **{summary['flat_count']}**（平均騰落率 **{summary['avg_change_pct']:+.2f}%** / 平均日中値幅 **{summary['avg_range_pct']:.2f}%**）"
     )
-    lines.append(f"- **50銘柄の合計概算売買代金**: 約 **{summary['total_turnover_oku']:,.1f}億円**")
+    lines.append(f"- **対象銘柄の合計概算売買代金**: 約 **{summary['total_turnover_oku']:,.1f}億円**")
+    macro = summary.get("macro") or {}
+    if macro:
+        m_bits = []
+        for k in ("nikkei", "topix", "usdjpy", "nasdaq", "sox"):
+            if k in macro:
+                m = macro[k]
+                ov = "(前夜)" if m.get("is_overnight") else ""
+                m_bits.append(f"{m['name']} {m['close']:,.1f} ({m['change_pct']:+.2f}%){ov}")
+        if m_bits:
+            lines.append(f"- **外部マクロ環境**: {' / '.join(m_bits)}")
     if mood:
         lines.append(f"- **今日の相場ムード**: **{mood.get('title', '')}** — {mood.get('desc', '')}")
     lines.append("")

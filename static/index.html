@@ -54,9 +54,66 @@
     }
 
     .num { font-family: "Inter", "Noto Sans JP", monospace; font-variant-numeric: tabular-nums; }
+    body.theme-us {
+      --up: #10b981;
+      --down: #f43f5e;
+    }
     .up { color: var(--up); }
     .down { color: var(--down); }
     .muted { color: var(--text-muted); }
+
+    /* Replay Bar */
+    .replay-bar {
+      display: none; flex-shrink: 0;
+      background: linear-gradient(90deg, rgba(168, 85, 247, 0.16), rgba(56, 189, 248, 0.14));
+      border: 1px solid rgba(168, 85, 247, 0.45);
+      border-radius: 8px; padding: 5px 9px;
+      align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+    }
+    .replay-bar.on { display: flex; }
+    .replay-controls { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+
+    /* Risk / Defense Calculator */
+    .calc-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+    .calc-field label { font-size: 11.5px; color: var(--text-muted); display: flex; justify-content: space-between; }
+    .calc-quick { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
+    .calc-mini-btn {
+      border: 1px solid var(--border); background: var(--bg-elev); color: #cbd5e1;
+      border-radius: 6px; padding: 2px 7px; font-size: 11px; cursor: pointer; font-family: inherit;
+    }
+    .calc-mini-btn:hover { border-color: var(--accent); color: #fff; }
+    .calc-result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 8px; }
+    .calc-stat {
+      background: var(--bg-elev); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px;
+    }
+    .calc-stat .lbl { font-size: 11px; color: var(--text-muted); }
+    .calc-stat .val { font-size: 15px; font-weight: 700; margin-top: 2px; }
+
+    /* Heatmap Tiles */
+    .hm-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+    .hm-tile {
+      border-radius: 9px; padding: 8px 9px; cursor: pointer;
+      display: flex; flex-direction: column; justify-content: space-between;
+      border: 1px solid rgba(255,255,255,0.12); min-height: 70px;
+      transition: transform 0.12s, box-shadow 0.12s;
+      color: #fff; overflow: hidden;
+    }
+    .hm-tile:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,0.4); border-color: #fff; }
+    .hm-name { font-weight: 700; font-size: 12.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hm-sub { font-size: 11px; opacity: 0.9; display: flex; justify-content: space-between; gap: 4px; margin-top: 4px; }
+
+    /* PlayBook Archive Grid */
+    .pb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 768px) { .pb-grid { grid-template-columns: 1fr; } }
+    .pb-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 11px 12px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .btn-heatmap { background: rgba(244, 63, 94, 0.16); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.4); }
+    .btn-playbook { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .badge-rs-up { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-rs-dn { background: rgba(244, 63, 94, 0.16); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.35); }
 
     /* ===== Compact Top Header ===== */
     header {
@@ -582,10 +639,12 @@
     <div class="header-meta">
       <div class="market-pills" id="marketPills"></div>
       <select id="dateSelect" title="過去の振り返り日を選択"></select>
-      <button class="btn btn-mindset" id="btnMindset">🧭 プロの心得</button>
+      <button class="btn btn-heatmap" id="btnHeatmap">🗺️ ヒートマップ</button>
+      <button class="btn btn-playbook" id="btnPlaybook">📚 図鑑<span id="pbCountBadge" class="num"></span></button>
+      <button class="btn btn-mindset" id="btnMindset">🧭 心得</button>
       <button class="btn btn-quiz" id="btnQuiz">🎯 クイズ</button>
-      <button class="btn btn-ghost" id="btnGuide">📖 見方ガイド</button>
-      <button class="btn btn-ghost" id="btnReport">📄 レポート</button>
+      <button class="btn btn-ghost" id="btnGuide">📖 ガイド</button>
+      <button class="btn btn-ghost" id="btnReport">📄</button>
       <span class="pill pill-auto" id="staticBadge" style="display:none;">🔄 毎日自動更新</span>
       <button class="btn btn-primary" id="btnRefresh" style="display:none;">📥 最新取得</button>
     </div>
@@ -643,6 +702,8 @@
         <select id="sortSelect">
           <option value="turnover">💰 売買代金が多い順</option>
           <option value="daytrade">🔥 デイトレ適性スコア順</option>
+          <option value="rs_desc">💪 対日経RS高い順（逆行高）</option>
+          <option value="rs_asc">🥀 対日経RS低い順（独歩安）</option>
           <option value="range">⚡ 値幅（ボラ）大きい順</option>
           <option value="vol_ratio">📊 出来高急増倍率順</option>
           <option value="rsi_desc">🌡️ RSI高い順（過熱）</option>
@@ -663,9 +724,10 @@
     <aside class="story-pane" id="storyPane">
       <div class="story-tabs">
         <div class="tab-group" id="rightTabGroup">
-          <button class="tab-btn active" data-rtab="timeline">🎬 値動き実況（①〜⑤）</button>
-          <button class="tab-btn" data-rtab="summary">📖 4視点まとめ</button>
-          <button class="tab-btn" data-rtab="study">✅ 復習・メモ</button>
+          <button class="tab-btn active" data-rtab="timeline">🎬 実況(①〜⑤)</button>
+          <button class="tab-btn" data-rtab="summary">📖 4視点</button>
+          <button class="tab-btn" data-rtab="defense">🛡️ 防御計算</button>
+          <button class="tab-btn" data-rtab="study">✅ 復習</button>
         </div>
       </div>
       <div class="story-body" id="storyBody"></div>
@@ -704,6 +766,29 @@
       <div class="modal-body" id="mindsetModalBody"></div>
     </div>
   </div>
+
+  <!-- 🗺️ 今日の市場ヒートマップモーダル -->
+  <div class="modal-backdrop" id="heatmapModal">
+    <div class="modal-box" style="max-width:980px;">
+      <div class="modal-head">
+        <h2>🗺️ 今日の市場ヒートマップ（売買代金の大きさ × 騰落率）</h2>
+        <button class="btn btn-ghost" onclick="closeModal('heatmapModal')">✕ 閉じる</button>
+      </div>
+      <div class="modal-body" id="heatmapModalBody"></div>
+    </div>
+  </div>
+
+  <!-- 📚 マイPlayBook図鑑モーダル（仲間とJSON交換対応） -->
+  <div class="modal-backdrop" id="playbookModal">
+    <div class="modal-box" style="max-width:880px;">
+      <div class="modal-head">
+        <h2>📚 マイPlayBook図鑑（振り返り資産・仲間交換）</h2>
+        <button class="btn btn-ghost" onclick="closeModal('playbookModal')">✕ 閉じる</button>
+      </div>
+      <div class="modal-body" id="playbookModalBody"></div>
+    </div>
+  </div>
+  <input type="file" id="pbImportInput" accept=".json" style="display:none;" />
 
   <div id="toast"></div>
 
@@ -759,6 +844,9 @@
       memo: "dtstudio_memos_v1",
       check: "dtstudio_checks_v1",
       grade: "dtstudio_grades_v1",
+      pbMeta: "dtstudio_pbmeta_v1",
+      friendPb: "dtstudio_friend_pb_v1",
+      candleTheme: "dtstudio_candle_theme_v1",
       sub: "dtstudio_submode_v1",
     };
     const loadLS = (k, fb) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } };
@@ -775,8 +863,15 @@
       search: "",
       chartMode: "5m_today", // 5m_today | 5m_2d | daily
       subMode: loadLS(LS_KEYS.sub, "rsi"), // rsi | macd | none
-      rightTab: "timeline", // timeline | summary | study
+      candleTheme: loadLS(LS_KEYS.candleTheme, "jp"), // jp (赤陽線) | us (緑陽線)
+      rightTab: "timeline", // timeline | summary | defense | study
       activeStepIdx: 0,
+      replay: { active: false, idx: 0, timer: null },
+      defense: { entry: "", stop: "", target: "", clickStep: null },
+      hmFilter: "ALL",
+      pbOwnerTab: "mine",
+      pbGradeFilter: "ALL",
+      pbSearch: "",
       indicators: loadLS(LS_KEYS.ind, {
         pins: true,
         bb: true,
@@ -789,8 +884,53 @@
       memos: loadLS(LS_KEYS.memo, {}),
       checks: loadLS(LS_KEYS.check, {}),
       grades: loadLS(LS_KEYS.grade, {}),
+      pbMeta: loadLS(LS_KEYS.pbMeta, {}),
+      friendPb: loadLS(LS_KEYS.friendPb, []),
       chartCtx: null,
     };
+
+    function getCandleColors() {
+      if (state.candleTheme === "us") {
+        return { up: "#10b981", down: "#f43f5e", upSoft: "rgba(16, 185, 129, 0.36)", downSoft: "rgba(244, 63, 94, 0.36)", histUp: "rgba(16, 185, 129, 0.55)", histDn: "rgba(244, 63, 94, 0.55)" };
+      }
+      return { up: "#f43f5e", down: "#3b82f6", upSoft: "rgba(244, 63, 94, 0.34)", downSoft: "rgba(59, 130, 246, 0.34)", histUp: "rgba(244, 63, 94, 0.55)", histDn: "rgba(59, 130, 246, 0.55)" };
+    }
+
+    function applyCandleThemeClass() {
+      document.body.classList.toggle("theme-us", state.candleTheme === "us");
+    }
+
+    function toggleCandleTheme() {
+      state.candleTheme = state.candleTheme === "jp" ? "us" : "jp";
+      saveLS(LS_KEYS.candleTheme, state.candleTheme);
+      applyCandleThemeClass();
+      const st = getCurrentStock();
+      if (st) renderChartStage(st);
+      showToast(state.candleTheme === "us" ? "🇺🇸 緑陽線（米国・TradingView式）に切り替えました" : "🇯🇵 赤陽線（日本株標準）に切り替えました");
+    }
+
+    function recordPlaybookMeta(st) {
+      if (!st) return;
+      const key = `${st.trade_date}_${st.code}`;
+      state.pbMeta[key] = {
+        date: st.trade_date,
+        code: st.code,
+        name: st.name,
+        sector: st.sector,
+        close: st.close,
+        change_pct: st.change_pct,
+        turnover_oku: st.turnover_oku,
+        signal: st.primary_signal?.name || "",
+      };
+      saveLS(LS_KEYS.pbMeta, state.pbMeta);
+      updatePlaybookBadge();
+    }
+
+    function updatePlaybookBadge() {
+      const keys = new Set([...Object.keys(state.grades).filter(k => state.grades[k]), ...Object.keys(state.memos).filter(k => (state.memos[k] || "").trim())]);
+      const el = document.getElementById("pbCountBadge");
+      if (el) el.textContent = keys.size > 0 ? `(${keys.size})` : "";
+    }
 
     function showToast(msg) {
       const el = document.getElementById("toast");
@@ -908,15 +1048,26 @@
 
     function renderHeaderSummary() {
       const s = state.snapshot.summary;
+      const macro = s.macro || {};
       const avgCls = s.avg_change_pct >= 0 ? "up" : "down";
-      const doneCount = Object.values(state.checks).filter(c => Array.isArray(c) && c.length >= 4).length;
-      document.getElementById("marketPills").innerHTML = `
+      const macroPills = [];
+      if (macro.nikkei) {
+        const cls = macro.nikkei.change_pct >= 0 ? "up" : "down";
+        macroPills.push(`<span class="pill" title="日経平均 (${macro.nikkei.as_of_date})">日経 <strong class="${cls} num">${fmtSignedPct(macro.nikkei.change_pct)}</strong></span>`);
+      }
+      if (macro.usdjpy) {
+        const dir = macro.usdjpy.change >= 0 ? "円安" : "円高";
+        macroPills.push(`<span class="pill" title="ドル円 (${macro.usdjpy.as_of_date})">ドル円 <strong class="num">${macro.usdjpy.close.toFixed(1)}</strong><span class="muted">${dir}</span></span>`);
+      }
+      if (macro.sox) {
+        const cls = macro.sox.change_pct >= 0 ? "up" : "down";
+        macroPills.push(`<span class="pill" title="米SOX半導体指数 (${macro.sox.as_of_date} 前夜)">SOX <strong class="${cls} num">${fmtSignedPct(macro.sox.change_pct)}</strong></span>`);
+      }
+      document.getElementById("marketPills").innerHTML = macroPills.join("") + `
         <span class="pill">騰落 <strong class="up num">${s.up_count}</strong>/<strong class="down num">${s.down_count}</strong></span>
         <span class="pill">平均 <strong class="${avgCls} num">${fmtSignedPct(s.avg_change_pct)}</strong></span>
-        <span class="pill">値幅 <strong class="num">${s.avg_range_pct.toFixed(1)}%</strong></span>
-        <span class="pill">代金 <strong class="num">${Math.round(s.total_turnover_oku).toLocaleString("ja-JP")}億</strong></span>
-        ${doneCount > 0 ? `<span class="pill">🔥復習<strong class="num">${doneCount}</strong></span>` : ""}
       `;
+      updatePlaybookBadge();
     }
 
     function renderMoodAndSectors() {
@@ -970,6 +1121,8 @@
         }
       }
       if (state.sortBy === "daytrade") list.sort((a, b) => b.daytrade_score - a.daytrade_score);
+      if (state.sortBy === "rs_desc") list.sort((a, b) => (b.rs_nikkei ?? -999) - (a.rs_nikkei ?? -999));
+      if (state.sortBy === "rs_asc") list.sort((a, b) => (a.rs_nikkei ?? 999) - (b.rs_nikkei ?? 999));
       if (state.sortBy === "range") list.sort((a, b) => b.range_pct - a.range_pct);
       if (state.sortBy === "vol_ratio") list.sort((a, b) => b.vol_ratio - a.vol_ratio);
       if (state.sortBy === "rsi_desc") list.sort((a, b) => (b.rsi14 ?? -1) - (a.rsi14 ?? -1));
@@ -1028,6 +1181,13 @@
       if (!st) return;
       state.selectedCode = code;
       state.activeStepIdx = 0;
+      stopReplay(false);
+      state.defense = {
+        entry: String(st.vwap || st.close || ""),
+        stop: String(st.low || ""),
+        target: String(st.high || ""),
+        clickStep: null,
+      };
       syncUrlParams();
 
       document.querySelectorAll(".stock-item").forEach(el => el.classList.toggle("active", el.dataset.code === code));
@@ -1052,6 +1212,12 @@
       const favOn = state.favs.has(st.code);
       const rsiVal = st.rsi14 !== null && st.rsi14 !== undefined ? st.rsi14.toFixed(1) : "-";
       const rsiColor = st.rsi14 >= 70 ? "var(--up)" : st.rsi14 <= 30 ? "var(--down)" : "var(--rsi)";
+      const rsBadge = st.rs_label
+        ? `<span class="badge ${(st.rs_nikkei || 0) >= 0 ? "badge-rs-up" : "badge-rs-dn"}">${st.rs_label}</span>`
+        : "";
+      const rsKpi = st.rs_nikkei !== null && st.rs_nikkei !== undefined
+        ? `<span class="kpi-bit"><span class="lbl">対日経RS</span><span class="val ${st.rs_nikkei >= 0 ? "up" : "down"}">${fmtSignedPct(st.rs_nikkei)}</span><button class="help-q" onclick="openGuideModal('rs')">?</button></span>`
+        : "";
 
       stage.innerHTML = `
         <div class="stock-banner">
@@ -1061,9 +1227,10 @@
               <h2 class="sb-name">${st.name}</h2>
               ${st.tse_rank ? `<span class="badge badge-tse num">🏆 東証売買代金 ${st.tse_rank}位</span>` : ""}
               ${st.is_main ? '<span class="badge badge-main">👑 メイン</span>' : st.is_sub ? '<span class="badge badge-sub">⚡ 別枠</span>' : st.is_dynamic ? '<span class="badge badge-new">🆕 今日ランクイン</span>' : ""}
+              ${rsBadge}
               ${bandBadgeHtml(st)}
               <span class="badge badge-neutral">${st.sector}</span>
-              ${st.signals.slice(0, 3).map(signalBadgeHtml).join("")}
+              ${st.signals.slice(0, 2).map(signalBadgeHtml).join("")}
             </div>
             <div class="sb-actions">
               <button class="btn btn-ghost" id="detailFavBtn" onclick="toggleFav('${st.code}')" title="お気に入り">${favOn ? "★" : "☆"}</button>
@@ -1072,26 +1239,44 @@
             </div>
           </div>
           <div class="kpi-inline num">
-            <span class="kpi-bit"><span class="lbl">終値</span><span class="val">${fmtPrice(st.close)}</span><span class="${chgCls}">${fmtSignedPct(st.change_pct)}</span></span>
+            <span class="kpi-bit"><span class="lbl">終値</span><span class="val" id="kpiCloseVal">${fmtPrice(st.close)}</span><span class="${chgCls}">${fmtSignedPct(st.change_pct)}</span></span>
             <span class="kpi-bit"><span class="lbl">値幅</span><span class="val">${st.range_pct.toFixed(1)}%</span></span>
             <span class="kpi-bit"><span class="lbl">売買代金</span><span class="val">${fmtOku(st.turnover_oku)}</span><span class="muted">(${st.turnover_rank}位 / 出来高${st.vol_ratio.toFixed(1)}倍)</span></span>
             <span class="kpi-bit"><span class="lbl">VWAP</span><span class="val" style="color:var(--vwap)">${fmtPrice(st.vwap)}</span><span class="${vwapCls}">(${fmtSignedPct(st.vwap_diff_pct)})</span><button class="help-q" onclick="openGuideModal('vwap')">?</button></span>
             <span class="kpi-bit"><span class="lbl">RSI</span><span class="val" style="color:${rsiColor}">${rsiVal}</span><button class="help-q" onclick="openGuideModal('rsi')">?</button></span>
+            ${rsKpi}
           </div>
         </div>
 
         <div class="chart-card">
           <div class="chart-toolbar">
-            <div class="chart-tabs">
-              <button class="chart-tab ${state.chartMode === "5m_today" ? "active" : ""}" onclick="setChartMode('5m_today')">5分足（今日）</button>
-              <button class="chart-tab ${state.chartMode === "5m_2d" ? "active" : ""}" onclick="setChartMode('5m_2d')">5分足（2日）</button>
-              <button class="chart-tab ${state.chartMode === "daily" ? "active" : ""}" onclick="setChartMode('daily')">日足（3ヶ月）</button>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <div class="chart-tabs">
+                <button class="chart-tab ${state.chartMode === "5m_today" ? "active" : ""}" onclick="setChartMode('5m_today')">5分足（今日）</button>
+                <button class="chart-tab ${state.chartMode === "5m_2d" ? "active" : ""}" onclick="setChartMode('5m_2d')">5分足（2日）</button>
+                <button class="chart-tab ${state.chartMode === "daily" ? "active" : ""}" onclick="setChartMode('daily')">日足（3ヶ月）</button>
+              </div>
+              ${!isDaily ? `<button class="btn ${state.replay.active ? "btn-primary" : "btn-quiz"}" id="btnReplayToggle" onclick="toggleReplayMode()" title="右側（未来）を隠して5分ずつ進める先読み練習">⏪ ${state.replay.active ? "リプレイ中" : "リプレイ訓練"}</button>` : ""}
             </div>
-            <div class="chart-tabs">
-              <button class="chart-tab ${state.subMode === "rsi" ? "active" : ""}" onclick="setSubMode('rsi')">📊 RSI</button>
-              <button class="chart-tab ${state.subMode === "macd" ? "active" : ""}" onclick="setSubMode('macd')">📈 MACD</button>
-              <button class="chart-tab ${state.subMode === "none" ? "active" : ""}" onclick="setSubMode('none')">非表示</button>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <div class="chart-tabs">
+                <button class="chart-tab ${state.subMode === "rsi" ? "active" : ""}" onclick="setSubMode('rsi')">📊 RSI</button>
+                <button class="chart-tab ${state.subMode === "macd" ? "active" : ""}" onclick="setSubMode('macd')">📈 MACD</button>
+                <button class="chart-tab ${state.subMode === "none" ? "active" : ""}" onclick="setSubMode('none')">非表示</button>
+              </div>
+              <button class="btn btn-ghost" onclick="toggleCandleTheme()" title="陽線・陰線の色を日本式(赤陽線)と米国式(緑陽線)で切替">${state.candleTheme === "us" ? "🇺🇸 緑陽線" : "🇯🇵 赤陽線"}</button>
             </div>
+          </div>
+
+          <div class="replay-bar ${state.replay.active ? "on" : ""}" id="replayBar">
+            <div class="replay-controls">
+              <button class="btn btn-ghost" onclick="replayReset()">⏮ 朝イチ</button>
+              <button class="btn btn-ghost" onclick="replayStep(-1)">◀ 戻す</button>
+              <button class="btn btn-primary" onclick="replayStep(1)">▶ 5分進める</button>
+              <button class="btn btn-quiz" id="btnReplayAuto" onclick="toggleReplayAuto()">⏩ 自動再生</button>
+              <button class="btn btn-ghost" onclick="stopReplay(true)">⏭ 引けまで表示</button>
+            </div>
+            <span id="replayStatusText" class="num" style="font-size:12px;font-weight:700;color:#e9d5ff;"></span>
           </div>
 
           <div class="ind-bar">
@@ -1144,14 +1329,21 @@
       const com = st.commentary;
 
       if (state.rightTab === "timeline") {
-        const tl = getActiveTimeline(st);
+        let tl = getActiveTimeline(st);
+        const totalTlLen = tl.length;
+        if (state.replay.active && state.chartCtx && state.chartCtx.rawData && state.chartCtx.rawData[state.replay.idx]) {
+          const curTime = state.chartCtx.rawData[state.replay.idx].time;
+          tl = tl.filter(ev => ev.time <= curTime);
+        }
         if (!tl.length) {
-          body.innerHTML = `<div class="com-card"><p class="muted">この時間足のタイムラインデータがありません。別の時間足タブをお試しください。</p></div>`;
+          body.innerHTML = `<div class="com-card"><p class="muted">${state.replay.active ? "⏪ リプレイ中：5分足を進めていくと、転換点（①〜⑤）に到達した瞬間にここへ実況が解禁されます！" : "この時間足のタイムラインデータがありません。別の時間足タブをお試しください。"}</p></div>`;
           return;
         }
         const safeIdx = Math.min(state.activeStepIdx, tl.length - 1);
         state.activeStepIdx = safeIdx;
-        const modeLabel = state.chartMode === "daily" ? "日足（直近2ヶ月）の転換点" : "5分足（今日の1日）の値動き実況";
+        const modeLabel = state.replay.active
+          ? `⏪ リプレイ解禁済（${tl.length}/${totalTlLen}）`
+          : (state.chartMode === "daily" ? "日足（直近2ヶ月）の転換点" : "5分足（今日の1日）の値動き実況");
 
         body.innerHTML = `
           <div class="step-nav">
@@ -1173,6 +1365,7 @@
             </article>
           `).join("")}
 
+          ${state.replay.active ? "" : `
           <div class="com-card" style="margin-top:4px;">
             <h3>🎯 翌日に意識したい価格ライン</h3>
             <p>${mdBoldToHtml(com.next_day_note)}</p>
@@ -1186,11 +1379,16 @@
                 ${(com.supports || []).map(lv => `<div class="level-row"><span>${lv.label}</span><strong class="num down">${fmtPrice(lv.price)}</strong></div>`).join("")}
               </div>
             </div>
-          </div>
+          </div>`}
         `;
-        focusTimelineStep(safeIdx, false);
+        if (!state.replay.active) focusTimelineStep(safeIdx, false);
       } else if (state.rightTab === "summary") {
         body.innerHTML = `
+          ${st.rs_comment ? `
+          <article class="com-card" style="border-left:4px solid ${(st.rs_nikkei || 0) >= 0 ? "#10b981" : "#f43f5e"};">
+            <h3>🌏 対・日経平均 相対強度（RS：${fmtSignedPct(st.rs_nikkei)}）</h3>
+            <p>${mdBoldToHtml(st.rs_comment)}</p>
+          </article>` : ""}
           <article class="com-card">
             <h3>🪢 1. 今日の「買い手」と「売り手」の心の綱引き</h3>
             <p>${mdBoldToHtml(com.tug_of_war)}</p>
@@ -1221,6 +1419,65 @@
             ※相場観を養う学習ツールであり、投資助言ではありません。
           </div>
         `;
+      } else if (state.rightTab === "defense") {
+        const d = state.defense;
+        const clickMsg = d.clickStep === "entry"
+          ? "📍 チャート上で『エントリー価格』をクリックしてください"
+          : d.clickStep === "stop"
+          ? "📍 チャート上で『撤退（損切り）ライン』をクリックしてください"
+          : d.clickStep === "target"
+          ? "📍 チャート上で『利確目標ライン』をクリックしてください"
+          : "";
+        body.innerHTML = `
+          <article class="com-card">
+            <h3 style="justify-content:space-between;">
+              <span>🛡️ 防御ライン＆100株損益計算</span>
+              <button class="btn btn-ghost" style="padding:2px 7px;font-size:10.5px;" onclick="clearDefenseLines()">ライン消去</button>
+            </h3>
+            <p class="muted" style="font-size:11.5px;margin-bottom:8px;">
+              Paul Tudor Jonesの心得：「いくら儲かるかより先に、どこを割ったら逃げるかを決める」を100株単位で練習できます。
+            </p>
+            <div style="margin-bottom:9px;display:flex;gap:5px;flex-wrap:wrap;">
+              <button class="btn ${d.clickStep ? "btn-primary" : "btn-quiz"}" style="flex:1;justify-content:center;" onclick="startDefenseChartPick()">
+                ${d.clickStep ? "✕ クリック入力をキャンセル" : "📍 チャートをクリックして3ライン設定"}
+              </button>
+            </div>
+            ${clickMsg ? `<div style="background:rgba(56,189,248,0.16);border:1px solid var(--accent);border-radius:7px;padding:6px 9px;font-size:12px;margin-bottom:8px;font-weight:600;color:#e0f2fe;">${clickMsg}</div>` : ""}
+
+            <div class="calc-field">
+              <label><span>① エントリー想定価格（円）</span><span style="color:#38bdf8;">水色線</span></label>
+              <input type="number" step="0.5" id="defEntry" value="${d.entry}" oninput="updateDefenseField('entry', this.value)" />
+              <div class="calc-quick">
+                <button class="calc-mini-btn" onclick="quickDefense('entry', ${st.close})">終値 ${st.close}</button>
+                ${st.vwap ? `<button class="calc-mini-btn" onclick="quickDefense('entry', ${st.vwap})">VWAP ${st.vwap}</button>` : ""}
+                <button class="calc-mini-btn" onclick="quickDefense('entry', ${st.open})">始値 ${st.open}</button>
+              </div>
+            </div>
+
+            <div class="calc-field">
+              <label><span>② 撤退・損切りライン（円）</span><span style="color:#f43f5e;">赤破線</span></label>
+              <input type="number" step="0.5" id="defStop" value="${d.stop}" oninput="updateDefenseField('stop', this.value)" />
+              <div class="calc-quick">
+                <button class="calc-mini-btn" onclick="quickDefense('stop', ${st.low})">当日安値 ${st.low}</button>
+                <button class="calc-mini-btn" onclick="quickDefense('stop', ${st.prev_close})">前日終値 ${st.prev_close}</button>
+                ${st.vwap ? `<button class="calc-mini-btn" onclick="quickDefense('stop', ${st.vwap})">VWAP ${st.vwap}</button>` : ""}
+              </div>
+            </div>
+
+            <div class="calc-field">
+              <label><span>③ 利確目標ライン（円）</span><span style="color:#10b981;">緑点線</span></label>
+              <input type="number" step="0.5" id="defTarget" value="${d.target}" oninput="updateDefenseField('target', this.value)" />
+              <div class="calc-quick">
+                <button class="calc-mini-btn" onclick="setDefenseByRR(2)">RR 1:2 自動</button>
+                <button class="calc-mini-btn" onclick="setDefenseByRR(3)">RR 1:3 自動</button>
+                <button class="calc-mini-btn" onclick="quickDefense('target', ${st.high})">当日高値 ${st.high}</button>
+              </div>
+            </div>
+
+            <div id="defenseResultBox"></div>
+          </article>
+        `;
+        recalcDefense(true);
       } else {
         const studyKey = `${st.trade_date}_${st.code}`;
         const savedChecks = new Set(state.checks[studyKey] || []);
@@ -1261,7 +1518,8 @@
             <h3>📝 マイPlayBook 1行メモ（端末に自動保存）</h3>
             <textarea class="memo-area" placeholder="例：②の10:05に長い上ヒゲ→VWAP割れで買い手が捕まった形。次回はVWAPを割ったら深追いせず見送る！" oninput="saveMyMemo('${studyKey}', this.value)">${savedMemo.replace(/</g, "&lt;")}</textarea>
             <div style="margin-top:8px;display:flex;gap:6px;">
-              <button class="btn btn-share" style="flex:1;justify-content:center;" onclick="shareToFriends('${st.code}')">🔗 評価＆メモ付きで仲間にシェア</button>
+              <button class="btn btn-share" style="flex:1;justify-content:center;" onclick="shareToFriends('${st.code}')">🔗 評価＆メモ付きでシェア</button>
+              <button class="btn btn-playbook" onclick="openPlaybookModal()">📚 図鑑を開く</button>
             </div>
           </article>
           <article class="com-card">
@@ -1330,6 +1588,7 @@
       if (cur.has(idx)) cur.delete(idx); else cur.add(idx);
       state.checks[key] = [...cur];
       saveLS(LS_KEYS.check, state.checks);
+      recordPlaybookMeta(getCurrentStock());
       const stamp = document.getElementById("checkStamp");
       if (stamp) stamp.innerHTML = cur.size >= 4 ? '<span class="stamp-done">🔥 復習完了！</span>' : `<span class="muted num">${cur.size}/4</span>`;
       renderHeaderSummary();
@@ -1337,10 +1596,12 @@
     function saveMyMemo(key, val) {
       state.memos[key] = val;
       saveLS(LS_KEYS.memo, state.memos);
+      recordPlaybookMeta(getCurrentStock());
     }
     function setGrade(key, grade) {
       state.grades[key] = state.grades[key] === grade ? "" : grade;
       saveLS(LS_KEYS.grade, state.grades);
+      recordPlaybookMeta(getCurrentStock());
       const st = getCurrentStock();
       if (st) renderStoryPane(st);
     }
@@ -1438,10 +1699,11 @@
         },
       });
 
+      const col = getCandleColors();
       const candleSeries = mainChart.addCandlestickSeries({
-        upColor: "#f43f5e", downColor: "#3b82f6",
-        borderUpColor: "#f43f5e", borderDownColor: "#3b82f6",
-        wickUpColor: "#f43f5e", wickDownColor: "#3b82f6",
+        upColor: col.up, downColor: col.down,
+        borderUpColor: col.up, borderDownColor: col.down,
+        wickUpColor: col.up, wickDownColor: col.down,
       });
       candleSeries.setData(rawData.map(d => ({ time: d.time, open: d.open, high: d.high, low: d.low, close: d.close })));
 
@@ -1449,7 +1711,7 @@
       volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
       volSeries.setData(rawData.map(d => ({
         time: d.time, value: d.volume,
-        color: d.close >= d.open ? "rgba(244, 63, 94, 0.34)" : "rgba(59, 130, 246, 0.34)",
+        color: d.close >= d.open ? col.upSoft : col.downSoft,
       })));
 
       const makeLine = (key, color, width = 1.3, style = LightweightCharts.LineStyle.Solid, showLast = false) => {
@@ -1477,6 +1739,7 @@
 
       let subChart = null;
       let subPrimarySeries = null;
+      let subSeriesMap = {};
       const subTitle = document.getElementById("subChartTitle");
       const subReadout = document.getElementById("subChartReadout");
 
@@ -1497,17 +1760,19 @@
           rsiS.createPriceLine({ price: 70, color: "rgba(244,63,94,0.65)", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: "70" });
           rsiS.createPriceLine({ price: 30, color: "rgba(59,130,246,0.65)", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: "30" });
           subPrimarySeries = rsiS;
+          subSeriesMap = { rsi: rsiS };
         } else if (state.subMode === "macd") {
           subTitle.textContent = "📈 MACD(12,26,9) — 水色:MACD / 橙:シグナル";
           const histS = subChart.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false });
           histS.setData(rawData.map(d => (d.macd_hist !== null && d.macd_hist !== undefined)
-            ? { time: d.time, value: d.macd_hist, color: d.macd_hist >= 0 ? "rgba(244,63,94,0.55)" : "rgba(59,130,246,0.55)" }
+            ? { time: d.time, value: d.macd_hist, color: d.macd_hist >= 0 ? col.histUp : col.histDn }
             : { time: d.time }));
           const mS = subChart.addLineSeries({ color: "#38bdf8", lineWidth: 1.6, priceLineVisible: false });
           mS.setData(rawData.map(d => (d.macd !== null && d.macd !== undefined) ? { time: d.time, value: d.macd } : { time: d.time }));
           const sS = subChart.addLineSeries({ color: "#fb923c", lineWidth: 1.4, priceLineVisible: false });
           sS.setData(rawData.map(d => (d.macd_signal !== null && d.macd_signal !== undefined) ? { time: d.time, value: d.macd_signal } : { time: d.time }));
           subPrimarySeries = mS;
+          subSeriesMap = { hist: histS, macd: mS, sig: sS };
         }
         let syncing = false;
         const bindSync = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
@@ -1583,13 +1848,30 @@
       });
       ro.observe(mainEl);
 
-      state.chartCtx = { mainChart, subChart, subPrimarySeries, seriesMap, levelLines: [], st, isDaily, ro, dataByTime, updateOverlay };
+      // 防御シミュレーター用チャートクリック価格入力
+      mainChart.subscribeClick(param => {
+        if (!state.defense.clickStep || !param.point) return;
+        const p = candleSeries.coordinateToPrice(param.point.y);
+        if (p === null || p === undefined || Number.isNaN(p)) return;
+        const rounded = p >= 1000 ? Math.round(p * 2) / 2 : Math.round(p * 10) / 10;
+        const step = state.defense.clickStep;
+        state.defense[step] = String(rounded);
+        if (step === "entry") state.defense.clickStep = "stop";
+        else if (step === "stop") state.defense.clickStep = "target";
+        else state.defense.clickStep = null;
+        if (state.rightTab === "defense") renderStoryPane(st);
+        else recalcDefense(true);
+      });
+
+      state.chartCtx = { mainChart, subChart, subPrimarySeries, subSeriesMap, seriesMap, levelLines: [], defenseLines: [], rawData, st, isDaily, ro, dataByTime, updateOverlay };
       applyIndicatorVisibility();
       mainChart.timeScale().fitContent();
       if (subChart) {
         const lr = mainChart.timeScale().getVisibleLogicalRange();
         if (lr) subChart.timeScale().setVisibleLogicalRange(lr);
       }
+      if (state.replay.active) applyReplayFrame();
+      if (state.rightTab === "defense") recalcDefense(true);
     }
 
     function applyMarkers() {
@@ -1599,7 +1881,11 @@
         ctx.seriesMap.candle.setMarkers([]);
         return;
       }
-      const tl = getActiveTimeline(ctx.st);
+      let tl = getActiveTimeline(ctx.st);
+      if (state.replay.active && ctx.rawData && ctx.rawData[state.replay.idx]) {
+        const cutTime = ctx.rawData[state.replay.idx].time;
+        tl = tl.filter(ev => ev.time <= cutTime);
+      }
       const markers = tl
         .filter(ev => ctx.dataByTime.has(ev.time))
         .map((ev, idx) => ({
@@ -1676,6 +1962,12 @@
           svg: `<svg width="132" height="74" viewBox="0 0 132 74"><line x1="36" y1="8" x2="36" y2="54" stroke="#f43f5e" stroke-width="2"/><rect x="28" y="42" width="16" height="12" fill="#f43f5e"/><text x="12" y="68" fill="#fbbf24" font-size="9">上ヒゲ(売り圧)</text><line x1="96" y1="14" x2="96" y2="60" stroke="#10b981" stroke-width="2"/><rect x="88" y="14" width="16" height="12" fill="#10b981"/><text x="74" y="68" fill="#34d399" font-size="9">下ヒゲ(買戻)</text></svg>`,
           body: "<strong>長い下ヒゲ</strong>は「安く売られたところで買い手が力強く押し戻し、上げに転じた跡」、<strong>長い上ヒゲ</strong>は「高値で利益確定の売りに押され、下げに転じた跡」です。右の①〜⑤実況カードで実際の足を探してみましょう！",
           now: "",
+        },
+        {
+          id: "rs", title: "5. 対・日経平均 相対強度（RS） ＝ 市場の逆風に勝つ『本物の強さ』",
+          svg: `<svg width="132" height="74" viewBox="0 0 132 74"><path d="M10,28 L55,38 L95,48 L122,56" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="3,2"/><path d="M10,48 L55,40 L95,24 L122,14" fill="none" stroke="#10b981" stroke-width="2.4"/><text x="8" y="18" fill="#10b981" font-size="9">個別株 (+2.5%)</text><text x="64" y="68" fill="#94a3b8" font-size="9">日経平均 (-1.0%)</text></svg>`,
+          body: "「個別株の騰落率 − 日経平均の騰落率」で測る強さです。<strong>日経平均が下げた逆風の日にプラスで引けた銘柄（逆行高）</strong>は、大口の強い資金流入がある本物の主役候補。逆に地合いが良いのに下げる<strong>独歩安</strong>は売り圧力に警戒です。",
+          now: st && st.rs_comment ? st.rs_comment.replace(/\*\*/g, "") : "",
         },
       ];
       document.getElementById("guideModalBody").innerHTML = items.map(it => `
@@ -1901,6 +2193,457 @@
       }
     }
 
+    // ===== ⏪ 5分足バー・リプレイ練習モード =====
+    function toggleReplayMode() {
+      if (state.chartMode === "daily") {
+        showToast("リプレイ訓練は5分足タブで使えます！");
+        return;
+      }
+      if (state.replay.active) {
+        stopReplay(true);
+      } else {
+        const ctx = state.chartCtx;
+        if (!ctx || !ctx.rawData || ctx.rawData.length < 5) return;
+        state.replay.active = true;
+        state.replay.idx = Math.min(2, ctx.rawData.length - 1);
+        const st = getCurrentStock();
+        if (st) {
+          renderChartStage(st);
+          renderStoryPane(st);
+        }
+        showToast("⏪ リプレイ訓練を開始！右の未来が隠れました。『▶ 5分進める』か → キーで進められます。");
+      }
+    }
+
+    function stopReplay(rerender = true) {
+      if (state.replay.timer) {
+        clearInterval(state.replay.timer);
+        state.replay.timer = null;
+      }
+      const wasActive = state.replay.active;
+      state.replay.active = false;
+      if (rerender && wasActive) {
+        const st = getCurrentStock();
+        if (st) {
+          renderChartStage(st);
+          renderStoryPane(st);
+        }
+      }
+    }
+
+    function replayReset() {
+      if (!state.replay.active) return;
+      state.replay.idx = 0;
+      applyReplayFrame();
+    }
+
+    function replayStep(delta) {
+      const ctx = state.chartCtx;
+      if (!state.replay.active || !ctx || !ctx.rawData) return;
+      const next = Math.max(0, Math.min(ctx.rawData.length - 1, state.replay.idx + delta));
+      if (next === state.replay.idx && delta > 0) {
+        if (state.replay.timer) toggleReplayAuto();
+        showToast("🏁 大引け（最後の足）まで完了しました！");
+        return;
+      }
+      const prevTime = ctx.rawData[state.replay.idx].time;
+      state.replay.idx = next;
+      const curTime = ctx.rawData[next].time;
+      applyReplayFrame();
+
+      // 新たに転換点ピンに到達したら右の実況を解禁＆通知！
+      const tl = getActiveTimeline(ctx.st);
+      const newlyUnlocked = tl.find(ev => ev.time > prevTime && ev.time <= curTime);
+      if (newlyUnlocked) {
+        showToast(`📍 転換点に到達！ ${newlyUnlocked.title}`);
+      }
+      if (state.rightTab === "timeline") renderStoryPane(ctx.st);
+    }
+
+    function toggleReplayAuto() {
+      const btn = document.getElementById("btnReplayAuto");
+      if (state.replay.timer) {
+        clearInterval(state.replay.timer);
+        state.replay.timer = null;
+        if (btn) btn.textContent = "⏩ 自動再生";
+      } else {
+        if (btn) btn.textContent = "⏸ 一時停止";
+        state.replay.timer = setInterval(() => replayStep(1), 850);
+      }
+    }
+
+    function applyReplayFrame() {
+      const ctx = state.chartCtx;
+      if (!ctx || !ctx.rawData || !ctx.rawData.length) return;
+      const idx = Math.min(state.replay.idx, ctx.rawData.length - 1);
+      const raw = ctx.rawData;
+      const col = getCandleColors();
+
+      // 先頭 idx+1 本だけ実データ、未来は Whitespace で埋めて横幅を固定！
+      ctx.seriesMap.candle.setData(raw.map((d, i) => i <= idx ? { time: d.time, open: d.open, high: d.high, low: d.low, close: d.close } : { time: d.time }));
+      ctx.seriesMap.volume.setData(raw.map((d, i) => i <= idx ? { time: d.time, value: d.volume, color: d.close >= d.open ? col.upSoft : col.downSoft } : { time: d.time }));
+      const lineKeys = [["bbMid", "bb_mid"], ["bbU1", "bb_u1"], ["bbL1", "bb_l1"], ["bbU2", "bb_u2"], ["bbL2", "bb_l2"], ["vwap", "vwap"]];
+      lineKeys.forEach(([sKey, fKey]) => {
+        const s = ctx.seriesMap[sKey];
+        if (!s) return;
+        s.setData(raw.map((d, i) => (i <= idx && d[fKey] !== null && d[fKey] !== undefined) ? { time: d.time, value: d[fKey] } : { time: d.time }));
+      });
+      if (ctx.subSeriesMap) {
+        if (ctx.subSeriesMap.rsi) ctx.subSeriesMap.rsi.setData(raw.map((d, i) => (i <= idx && d.rsi14 !== null && d.rsi14 !== undefined) ? { time: d.time, value: d.rsi14 } : { time: d.time }));
+        if (ctx.subSeriesMap.hist) ctx.subSeriesMap.hist.setData(raw.map((d, i) => (i <= idx && d.macd_hist !== null && d.macd_hist !== undefined) ? { time: d.time, value: d.macd_hist, color: d.macd_hist >= 0 ? col.histUp : col.histDn } : { time: d.time }));
+        if (ctx.subSeriesMap.macd) ctx.subSeriesMap.macd.setData(raw.map((d, i) => (i <= idx && d.macd !== null && d.macd !== undefined) ? { time: d.time, value: d.macd } : { time: d.time }));
+        if (ctx.subSeriesMap.sig) ctx.subSeriesMap.sig.setData(raw.map((d, i) => (i <= idx && d.macd_signal !== null && d.macd_signal !== undefined) ? { time: d.time, value: d.macd_signal } : { time: d.time }));
+      }
+      applyMarkers();
+      const curBar = raw[idx];
+      ctx.updateOverlay(curBar, `リプレイ ${curBar.label}`);
+      const stEl = document.getElementById("replayStatusText");
+      if (stEl) stEl.textContent = `${curBar.label}（${idx + 1}/${raw.length}本）現在値 ${fmtPrice(curBar.close)}`;
+      const kpiClose = document.getElementById("kpiCloseVal");
+      if (kpiClose) kpiClose.textContent = fmtPrice(curBar.close);
+    }
+
+    // ===== 🛡️ 防御ライン＆100株損益シミュレーター =====
+    function updateDefenseField(field, val) {
+      state.defense[field] = val;
+      recalcDefense(true);
+    }
+    function quickDefense(field, price) {
+      state.defense[field] = String(price);
+      const mapId = { entry: "defEntry", stop: "defStop", target: "defTarget" };
+      const inp = document.getElementById(mapId[field]);
+      if (inp) inp.value = String(price);
+      recalcDefense(true);
+    }
+    function setDefenseByRR(mult) {
+      const e = parseFloat(state.defense.entry);
+      const s = parseFloat(state.defense.stop);
+      if (Number.isNaN(e) || Number.isNaN(s) || e === s) {
+        showToast("先にエントリー価格と撤退ラインを入力してください。");
+        return;
+      }
+      const risk = e - s; // 正なら買い想定、負なら売り想定
+      const t = e + risk * mult;
+      const rounded = t >= 1000 ? Math.round(t * 2) / 2 : Math.round(t * 10) / 10;
+      quickDefense("target", rounded);
+    }
+    function startDefenseChartPick() {
+      state.defense.clickStep = state.defense.clickStep ? null : "entry";
+      const st = getCurrentStock();
+      if (st) renderStoryPane(st);
+    }
+    function clearDefenseLines() {
+      const ctx = state.chartCtx;
+      if (ctx && ctx.defenseLines) {
+        ctx.defenseLines.forEach(l => { try { ctx.seriesMap.candle.removePriceLine(l); } catch {} });
+        ctx.defenseLines = [];
+      }
+      state.defense.clickStep = null;
+      showToast("防御シミュレーターのラインを消去しました。");
+    }
+    function recalcDefense(drawLines = false) {
+      const box = document.getElementById("defenseResultBox");
+      const e = parseFloat(state.defense.entry);
+      const s = parseFloat(state.defense.stop);
+      const t = parseFloat(state.defense.target);
+      const valid = !Number.isNaN(e) && !Number.isNaN(s) && !Number.isNaN(t) && e > 0 && e !== s;
+
+      if (drawLines && state.chartCtx) {
+        const ctx = state.chartCtx;
+        (ctx.defenseLines || []).forEach(l => { try { ctx.seriesMap.candle.removePriceLine(l); } catch {} });
+        ctx.defenseLines = [];
+        const addL = (p, color, style, title) => {
+          if (Number.isNaN(p) || p <= 0) return;
+          ctx.defenseLines.push(ctx.seriesMap.candle.createPriceLine({
+            price: p, color, lineWidth: 1.6, lineStyle: style, axisLabelVisible: true, title,
+          }));
+        };
+        addL(e, "#38bdf8", LightweightCharts.LineStyle.Solid, "Entry");
+        addL(s, "#f43f5e", LightweightCharts.LineStyle.Dashed, "撤退");
+        addL(t, "#10b981", LightweightCharts.LineStyle.Dotted, "目標");
+      }
+
+      if (!box) return;
+      if (!valid) {
+        box.innerHTML = `<div class="muted" style="font-size:12px;margin-top:6px;">エントリー・撤退・目標の3つを入力すると100株の損益比が表示されます。</div>`;
+        return;
+      }
+
+      const isLong = e > s;
+      const riskPerShare = Math.abs(e - s);
+      const rewardPerShare = isLong ? (t - e) : (e - t);
+      const loss100 = Math.round(riskPerShare * 100);
+      const profit100 = Math.round(rewardPerShare * 100);
+      const riskPct = (riskPerShare / e) * 100;
+      const rewardPct = (rewardPerShare / e) * 100;
+      const rr = rewardPerShare > 0 ? (rewardPerShare / riskPerShare) : 0;
+      const reqWin = rr > 0 ? (100 / (1 + rr)) : 100;
+      const judge = rr >= 2.0
+        ? `<span style="color:#34d399;font-weight:700;">✅ 非常に優秀なリスクリワード（勝率 ${reqWin.toFixed(0)}% 超でプラス期待値）</span>`
+        : rr >= 1.5
+        ? `<span style="color:#7dd3fc;font-weight:700;">👌 合格圏のバランス（勝率 ${reqWin.toFixed(0)}% 超でプラス期待値）</span>`
+        : `<span style="color:#fbbf24;font-weight:700;">⚠️ 割に合わない比率（損切り幅が広すぎ／目標が近すぎ → 見送り検討）</span>`;
+
+      box.innerHTML = `
+        <div style="margin-top:8px;font-size:11.5px;display:flex;justify-content:space-between;align-items:center;">
+          <span class="badge ${isLong ? "badge-bull" : "badge-caution"}">${isLong ? "📈 買い目線シミュレーション" : "📉 売り目線シミュレーション"}</span>
+          <span class="muted">100株あたり</span>
+        </div>
+        <div class="calc-result-grid num">
+          <div class="calc-stat">
+            <div class="lbl">想定最大損失（防御幅）</div>
+            <div class="val" style="color:#f43f5e;">-${loss100.toLocaleString("ja-JP")}円</div>
+            <div class="muted" style="font-size:11px;">-${riskPct.toFixed(2)}%</div>
+          </div>
+          <div class="calc-stat">
+            <div class="lbl">想定利益（目標幅）</div>
+            <div class="val" style="color:#10b981;">${profit100 >= 0 ? "+" : ""}${profit100.toLocaleString("ja-JP")}円</div>
+            <div class="muted" style="font-size:11px;">${rewardPct >= 0 ? "+" : ""}${rewardPct.toFixed(2)}%</div>
+          </div>
+          <div class="calc-stat">
+            <div class="lbl">リスクリワード比</div>
+            <div class="val" style="color:#38bdf8;">1 : ${rr.toFixed(2)}</div>
+            <div class="muted" style="font-size:11px;">損失1に対する利益</div>
+          </div>
+          <div class="calc-stat">
+            <div class="lbl">損益分岐の必要勝率</div>
+            <div class="val">${reqWin.toFixed(1)}%</div>
+            <div class="muted" style="font-size:11px;">これ以上で期待値+</div>
+          </div>
+        </div>
+        <div style="margin-top:8px;padding:7px 9px;border-radius:8px;background:var(--bg-elev);border:1px solid var(--border);font-size:12px;">
+          ${judge}
+        </div>
+      `;
+    }
+
+    // ===== 🗺️ 今日の市場ヒートマップモーダル =====
+    function openHeatmapModal() {
+      if (!state.snapshot?.stocks.length) return;
+      renderHeatmapBody();
+      document.getElementById("heatmapModal").classList.add("open");
+    }
+    function setHeatmapFilter(f) {
+      state.hmFilter = f;
+      renderHeatmapBody();
+    }
+    function tileBgColor(chg) {
+      const us = state.candleTheme === "us";
+      const a = Math.min(Math.abs(chg) / 6.0, 1.0);
+      if (Math.abs(chg) < 0.25) return "#1e293b";
+      if (chg > 0) {
+        return us
+          ? `rgba(16, 185, 129, ${(0.28 + a * 0.62).toFixed(2)})`
+          : `rgba(244, 63, 94, ${(0.28 + a * 0.62).toFixed(2)})`;
+      }
+      return us
+        ? `rgba(244, 63, 94, ${(0.28 + a * 0.62).toFixed(2)})`
+        : `rgba(59, 130, 246, ${(0.28 + a * 0.62).toFixed(2)})`;
+    }
+    function renderHeatmapBody() {
+      let list = [...state.snapshot.stocks];
+      if (state.hmFilter === "TSE") list = list.filter(x => x.in_tse_top);
+      if (state.hmFilter === "MAIN") list = list.filter(x => x.is_main);
+      if (state.hmFilter === "SUB") list = list.filter(x => x.is_sub);
+      list.sort((a, b) => b.turnover_oku - a.turnover_oku);
+
+      const maxSqrt = Math.max(...list.map(s => Math.sqrt(Math.max(s.turnover_oku, 1))), 1);
+      const body = document.getElementById("heatmapModalBody");
+      body.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="chart-tabs">
+            <button class="chart-tab ${state.hmFilter === "ALL" ? "active" : ""}" onclick="setHeatmapFilter('ALL')">🌐 全銘柄(${state.snapshot.stocks.length})</button>
+            <button class="chart-tab ${state.hmFilter === "TSE" ? "active" : ""}" onclick="setHeatmapFilter('TSE')">🏆 東証TOP</button>
+            <button class="chart-tab ${state.hmFilter === "MAIN" ? "active" : ""}" onclick="setHeatmapFilter('MAIN')">👑 メイン</button>
+            <button class="chart-tab ${state.hmFilter === "SUB" ? "active" : ""}" onclick="setHeatmapFilter('SUB')">⚡ 別枠</button>
+          </div>
+          <span class="muted" style="font-size:11.5px;">タイルの大きさ＝売買代金 / クリックで即チャート表示</span>
+        </div>
+        <div class="hm-grid">
+          ${list.map(st => {
+            const weight = Math.sqrt(Math.max(st.turnover_oku, 1)) / maxSqrt;
+            const basis = Math.round(108 + weight * 130);
+            const gKey = `${st.trade_date}_${st.code}`;
+            const gr = state.grades[gKey];
+            const mark = gr === "A+" ? "✨" : gr === "PASS" ? "🛡️" : "";
+            return `
+              <div class="hm-tile" style="flex:1 1 ${basis}px;background:${tileBgColor(st.change_pct)};" onclick="closeModal('heatmapModal');selectStock('${st.code}');" title="${st.code} ${st.name}（${st.sector}）\n終値 ${fmtPrice(st.close)} / 値幅 ${st.range_pct}% / 売買代金 ${fmtOku(st.turnover_oku)}">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                  <span class="num" style="font-size:10.5px;opacity:0.85;">${st.tse_rank && st.tse_rank <= 50 ? `東${st.tse_rank}` : st.code}</span>
+                  <span>${mark}</span>
+                </div>
+                <div class="hm-name">${st.name}</div>
+                <div class="hm-sub num">
+                  <strong>${fmtSignedPct(st.change_pct)}</strong>
+                  <span>${fmtOku(st.turnover_oku)}</span>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    // ===== 📚 マイPlayBook図鑑モーダル（仲間交換対応） =====
+    function collectMyPlaybookEntries() {
+      const keys = new Set([
+        ...Object.keys(state.grades).filter(k => state.grades[k]),
+        ...Object.keys(state.memos).filter(k => (state.memos[k] || "").trim()),
+        ...Object.keys(state.checks).filter(k => Array.isArray(state.checks[k]) && state.checks[k].length > 0),
+      ]);
+      const items = [];
+      keys.forEach(k => {
+        const [date, code] = k.split("_");
+        const meta = state.pbMeta[k] || {};
+        const live = state.snapshot?.stocks.find(x => x.code === code && x.trade_date === date);
+        items.push({
+          key: k,
+          date: meta.date || date || "",
+          code: meta.code || code || "",
+          name: live?.name || meta.name || code || "",
+          sector: live?.sector || meta.sector || "",
+          change_pct: live?.change_pct ?? meta.change_pct ?? null,
+          signal: live?.primary_signal?.name || meta.signal || "",
+          grade: state.grades[k] || "",
+          memo: (state.memos[k] || "").trim(),
+          checks: Array.isArray(state.checks[k]) ? state.checks[k].length : 0,
+        });
+      });
+      return items.sort((a, b) => (b.date + b.code).localeCompare(a.date + a.code));
+    }
+
+    function openPlaybookModal() {
+      renderPlaybookBody();
+      document.getElementById("playbookModal").classList.add("open");
+    }
+
+    function renderPlaybookBody() {
+      const mine = collectMyPlaybookEntries();
+      const apCnt = mine.filter(x => x.grade === "A+").length;
+      const passCnt = mine.filter(x => x.grade === "PASS").length;
+      const doneCnt = mine.filter(x => x.checks >= 4).length;
+      const daysCnt = new Set(mine.map(x => x.date)).size;
+
+      let source = state.pbOwnerTab === "mine" ? mine : (state.friendPb || []);
+      if (state.pbGradeFilter !== "ALL") source = source.filter(x => x.grade === state.pbGradeFilter);
+      const q = (state.pbSearch || "").trim().toLowerCase();
+      if (q) source = source.filter(x => (x.name || "").toLowerCase().includes(q) || (x.code || "").toLowerCase().includes(q) || (x.memo || "").toLowerCase().includes(q));
+
+      const body = document.getElementById("playbookModalBody");
+      body.innerHTML = `
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <span class="pill">✨ A+お手本 <strong class="num">${apCnt}</strong></span>
+          <span class="pill">🛡️ 見送り正解 <strong class="num">${passCnt}</strong></span>
+          <span class="pill">🔥 復習完了 <strong class="num">${doneCnt}</strong></span>
+          <span class="pill">📅 記録日数 <strong class="num">${daysCnt}日</strong></span>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+          <div class="chart-tabs">
+            <button class="chart-tab ${state.pbOwnerTab === "mine" ? "active" : ""}" onclick="state.pbOwnerTab='mine';renderPlaybookBody();">📓 自分の図鑑 (${mine.length})</button>
+            <button class="chart-tab ${state.pbOwnerTab === "friend" ? "active" : ""}" onclick="state.pbOwnerTab='friend';renderPlaybookBody();">🤝 仲間の図鑑 (${(state.friendPb || []).length})</button>
+          </div>
+          <div class="chart-tabs">
+            <button class="chart-tab ${state.pbGradeFilter === "ALL" ? "active" : ""}" onclick="state.pbGradeFilter='ALL';renderPlaybookBody();">すべて</button>
+            <button class="chart-tab ${state.pbGradeFilter === "A+" ? "active" : ""}" onclick="state.pbGradeFilter='A+';renderPlaybookBody();">✨ A+</button>
+            <button class="chart-tab ${state.pbGradeFilter === "B" ? "active" : ""}" onclick="state.pbGradeFilter='B';renderPlaybookBody();">👌 B</button>
+            <button class="chart-tab ${state.pbGradeFilter === "PASS" ? "active" : ""}" onclick="state.pbGradeFilter='PASS';renderPlaybookBody();">🛡️ 見送り</button>
+          </div>
+          <input type="text" placeholder="🔍 銘柄・メモ検索..." value="${state.pbSearch.replace(/"/g, "&quot;")}" oninput="state.pbSearch=this.value;renderPlaybookBody();" style="min-width:160px;" />
+        </div>
+
+        ${source.length === 0 ? `
+          <div style="text-align:center;padding:30px 16px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;color:var(--text-muted);">
+            ${state.pbOwnerTab === "mine"
+              ? "まだ記録がありません。右パネルの『✅ 復習』タブでA+／見送り評価や1行メモをつけると、ここに自動で図鑑として貯まっていきます！"
+              : "まだ仲間の図鑑が読み込まれていません。下の『📥 仲間のJSON読込』から共有ファイルを読み込めます。"}
+          </div>
+        ` : `
+          <div class="pb-grid">
+            ${source.map(it => {
+              const grBadge = it.grade === "A+"
+                ? '<span class="badge badge-bull">✨ A+お手本</span>'
+                : it.grade === "B"
+                ? '<span class="badge badge-a">👌 B普通</span>'
+                : it.grade === "PASS"
+                ? '<span class="badge badge-caution">🛡️ 見送り正解</span>'
+                : "";
+              const chgHtml = it.change_pct !== null && it.change_pct !== undefined
+                ? `<span class="num ${it.change_pct >= 0 ? "up" : "down"}">${fmtSignedPct(it.change_pct)}</span>` : "";
+              return `
+                <article class="pb-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span class="num muted" style="font-size:11px;">${it.date} ${it.author ? `｜ 👤 ${it.author}` : ""}</span>
+                    <div style="display:flex;gap:4px;">${grBadge}${it.checks >= 4 ? '<span class="badge badge-bull">🔥4/4</span>' : ""}</div>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;">
+                    <strong style="font-size:14px;">${it.code} ${it.name}</strong>
+                    ${chgHtml}
+                  </div>
+                  <div style="font-size:12.5px;color:#dbe6f5;line-height:1.6;background:var(--bg-elev);padding:7px 9px;border-radius:7px;">
+                    ${it.memo ? it.memo.replace(/</g, "&lt;") : '<span class="muted">（メモ未記入）</span>'}
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;">
+                    <span class="muted" style="font-size:11px;">${it.signal || it.sector || ""}</span>
+                    <button class="btn btn-primary" style="padding:3px 9px;font-size:11.5px;" onclick="jumpFromPlaybook('${it.date}', '${it.code}')">📊 チャートを開く</button>
+                  </div>
+                </article>
+              `;
+            }).join("")}
+          </div>
+        `}
+
+        <div style="display:flex;gap:7px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--border);">
+          <button class="btn btn-share" onclick="exportPlaybookJson()">📤 自分の図鑑をJSON書き出し（仲間へ共有）</button>
+          <button class="btn btn-ghost" onclick="document.getElementById('pbImportInput').click()">📥 仲間のJSON図鑑を読み込む</button>
+          <button class="btn btn-ghost" onclick="copyTodayPlaybookSummary()">📋 今日の振り返りまとめをコピー</button>
+        </div>
+      `;
+    }
+
+    async function jumpFromPlaybook(dateStr, code) {
+      closeModal("playbookModal");
+      if (state.snapshot?.market_date === dateStr) {
+        selectStock(code);
+      } else {
+        const sel = document.getElementById("dateSelect");
+        const hasDate = [...sel.options].some(o => o.value === dateStr);
+        if (hasDate) {
+          sel.value = dateStr;
+          await loadSnapshot(dateStr, code);
+        } else {
+          selectStock(code);
+          showToast(`${dateStr}の過去データはアーカイブ外のため最新日のチャートを表示しました`);
+        }
+      }
+    }
+
+    function exportPlaybookJson() {
+      const entries = collectMyPlaybookEntries();
+      if (!entries.length) return showToast("書き出す記録がまだありません。");
+      const author = prompt("仲間に表示するニックネームを入力してください（省略可）", "トレーダー仲間") || "仲間";
+      const payload = { exported_at: new Date().toISOString(), author, entries: entries.map(e => ({ ...e, author })) };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `playbook_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      showToast("PlayBook図鑑（JSON）を書き出しました！そのまま仲間に送れます。");
+    }
+
+    async function copyTodayPlaybookSummary() {
+      const today = state.snapshot?.market_date || "";
+      const entries = collectMyPlaybookEntries().filter(e => e.date === today);
+      if (!entries.length) return showToast("今日の記録がまだありません。");
+      const lines = [`【${today} 今日のPlayBook振り返りまとめ📚】`];
+      entries.forEach(e => {
+        const g = e.grade === "A+" ? "✨A+" : e.grade === "PASS" ? "🛡️見送り" : e.grade === "B" ? "👌B" : "📝";
+        lines.push(`・${g} ${e.code} ${e.name}：${e.memo || e.signal || "チェック済"}`);
+      });
+      await navigator.clipboard.writeText(lines.join("\n"));
+      showToast("今日のPlayBookまとめをコピーしました！");
+    }
+
     // ===== Events =====
     document.getElementById("btnToggleSidebar").addEventListener("click", () => {
       const ws = document.getElementById("workspace");
@@ -1909,9 +2652,32 @@
     });
     document.getElementById("btnRefresh").addEventListener("click", triggerRefresh);
     document.getElementById("btnReport").addEventListener("click", copyLatestReport);
+    document.getElementById("btnHeatmap").addEventListener("click", openHeatmapModal);
+    document.getElementById("btnPlaybook").addEventListener("click", openPlaybookModal);
     document.getElementById("btnMindset").addEventListener("click", openMindsetModal);
     document.getElementById("btnGuide").addEventListener("click", () => openGuideModal());
     document.getElementById("btnQuiz").addEventListener("click", openQuizModal);
+    document.getElementById("pbImportInput").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        const arr = Array.isArray(parsed.entries) ? parsed.entries : [];
+        if (!arr.length) throw new Error("empty");
+        const existingKeys = new Set((state.friendPb || []).map(x => `${x.author || ""}_${x.key}`));
+        arr.forEach(item => {
+          const k = `${item.author || parsed.author || "仲間"}_${item.key}`;
+          if (!existingKeys.has(k)) state.friendPb.unshift({ ...item, author: item.author || parsed.author || "仲間" });
+        });
+        saveLS(LS_KEYS.friendPb, state.friendPb);
+        state.pbOwnerTab = "friend";
+        renderPlaybookBody();
+        showToast(`🤝 仲間のPlayBook（${arr.length}件）を読み込みました！`);
+      } catch {
+        showToast("JSONファイルの読み込みに失敗しました。");
+      }
+      e.target.value = "";
+    });
     document.getElementById("dateSelect").addEventListener("change", e => loadSnapshot(e.target.value));
     document.getElementById("searchInput").addEventListener("input", e => { state.search = e.target.value; applyFiltersAndRender(true); });
     document.getElementById("sortSelect").addEventListener("change", e => { state.sortBy = e.target.value; applyFiltersAndRender(true); });
@@ -1935,6 +2701,10 @@
 
     document.addEventListener("keydown", e => {
       if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+      if (state.replay.active) {
+        if (e.key === "ArrowRight") { e.preventDefault(); replayStep(1); return; }
+        if (e.key === "ArrowLeft") { e.preventDefault(); replayStep(-1); return; }
+      }
       if (e.key === "ArrowRight" && state.rightTab === "timeline") { e.preventDefault(); stepTimeline(1); return; }
       if (e.key === "ArrowLeft" && state.rightTab === "timeline") { e.preventDefault(); stepTimeline(-1); return; }
       if (!state.filtered.length) return;
@@ -1943,10 +2713,14 @@
         e.preventDefault(); selectStock(state.filtered[idx + 1].code);
       } else if (e.key === "ArrowUp" && idx > 0) {
         e.preventDefault(); selectStock(state.filtered[idx - 1].code);
-      } else if (e.key === "Escape") { closeModal("guideModal"); closeModal("quizModal"); closeModal("mindsetModal"); }
+      } else if (e.key === "Escape") {
+        ["guideModal", "quizModal", "mindsetModal", "heatmapModal", "playbookModal"].forEach(closeModal);
+      }
     });
 
     (async () => {
+      applyCandleThemeClass();
+      updatePlaybookBadge();
       const mode = await DataClient.detect();
       if (mode === "local") document.getElementById("btnRefresh").style.display = "inline-flex";
       else document.getElementById("staticBadge").style.display = "inline-flex";

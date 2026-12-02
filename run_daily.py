@@ -4,7 +4,7 @@ import shutil
 from pathlib import Path
 
 from src.analyzer import analyze_all_stocks
-from src.fetcher import BASE_DIR, REPORTS_DIR, SNAPSHOT_DIR, fetch_all_market_data, load_watchlist
+from src.fetcher import BASE_DIR, REPORTS_DIR, SNAPSHOT_DIR, fetch_all_market_data, fetch_macro_indicators, load_watchlist
 from src.ranking import fetch_tse_turnover_ranking, merge_watchlist_with_tse_ranking
 from src.reporter import generate_markdown_report
 
@@ -64,8 +64,11 @@ def run_pipeline(progress_callback=None):
         watchlist, progress_callback=progress_callback
     )
     if progress_callback:
-        progress_callback(90, "ボリンジャーバンド・RSI・MACDと日本語解説を生成中...")
-    snapshot = analyze_all_stocks(watchlist, daily_map, intraday_map)
+        progress_callback(89, "日経平均・ドル円・米SOXなど外部マクロ指標を取得中...")
+    macro_map = fetch_macro_indicators()
+    if progress_callback:
+        progress_callback(91, "ボリンジャーバンド・RSI・MACD・相対強度(RS)と日本語解説を生成中...")
+    snapshot = analyze_all_stocks(watchlist, daily_map, intraday_map, macro_map=macro_map)
     if progress_callback:
         progress_callback(95, "Markdown振り返りレポートと公開用ファイルを出力中...")
     report_path = generate_markdown_report(snapshot)

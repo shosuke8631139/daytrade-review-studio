@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from .fetcher import SNAPSHOT_DIR
+from .fetcher import MACRO_SPECS, SNAPSHOT_DIR
 
 
 def _round_price(val: Any) -> Optional[float]:
@@ -905,21 +905,122 @@ def _build_beginner_commentary(
     }
 
 
-def _build_market_mood(up_count: int, down_count: int, avg_chg: float, avg_range: float, top_sector: str) -> Dict[str, str]:
+def _summarize_macro(macro_map: Optional[Dict[str, pd.DataFrame]], market_date: str) -> Dict[str, Any]:
+    """日経平均・TOPIX・ドル円・米ナスダック・米SOXの直近値を日付ズレガード付きで集計する。"""
+    summary: Dict[str, Any] = {}
+    if not macro_map:
+        return summary
+    cutoff = pd.Timestamp(market_date)
+    for spec in MACRO_SPECS:
+        key = spec["key"]
+        df = macro_map.get(key)
+        if df is None or len(df) < 2:
+            continue
+        sub = df[df.index <= cutoff]
+        if len(sub) < 2:
+            sub = df
+        last_row = sub.iloc[-1]
+        prev_row = sub.iloc[-2]
+        c = float(last_row["Close"])
+        p = float(prev_row["Close"])
+        chg = c - p
+        chg_pct = (chg / p * 100.0) if p > 0 else 0.0
+        as_of = sub.index[-1].strftime("%Y-%m-%d")
+        summary[key] = {
+            "key": key,
+            "name": spec["name"],
+            "ticker": spec["ticker"],
+            "close": round(c, 2) if key == "usdjpy" else round(c, 1),
+            "change": round(chg, 2) if key == "usdjpy" else round(chg, 1),
+            "change_pct": round(chg_pct, 2),
+            "as_of_date": as_of,
+            "is_overnight": spec["is_overnight"],
+            "unit": spec["unit"],
+        }
+    return summary
+
+
+def _evaluate_relative_strength(chg_pct: float, nikkei_chg: float) -> Tuple[float, str, str, str]:
+    """対・日経平均の相対強度（RS）と初心者向け解説を返す。"""
+    rs = round(chg_pct - nikkei_chg, 2)
+    if nikkei_chg <= -0.3 and chg_pct >= 0.5 and rs >= 1.5:
+        return (
+            rs,
+            "counter_up",
+            f"💪 逆行高 (RS {rs:+.1f}%)",
+            f"日経平均が**{nikkei_chg:+.2f}%**と弱い逆風の中で**{chg_pct:+.2f}%**上昇（対日経 **RS {rs:+.2f}%**）。市場全体が売られる日に買われた**本物の強い資金流入**の証拠です。",
+        )
+    if nikkei_chg <= -1.0 and -1.0 < chg_pct < 0.5 and rs >= 1.2:
+        return (
+            rs,
+            "resilient",
+            f"🛡️ 底堅い (RS {rs:+.1f}%)",
+            f"日経平均が**{nikkei_chg:+.2f}%**と崩れた中で踏みとどまりました（対日経 **RS {rs:+.2f}%**）。売り圧力が少なく下値を支える買いが入っています。",
+        )
+    if nikkei_chg > -0.3 and rs >= 1.5:
+        return (
+            rs,
+            "outperform",
+            f"🚀 市場超え (RS {rs:+.1f}%)",
+            f"日経平均（{nikkei_chg:+.2f}%）以上の勢いで買われました（対日経 **RS {rs:+.2f}%**）。個別材料やテーマに短期資金が集中した主役銘柄です。",
+        )
+    if nikkei_chg >= 0.3 and chg_pct <= -0.5 and rs <= -1.5:
+        return (
+            rs,
+            "weak",
+            f"🥀 独歩安 (RS {rs:+.1f}%)",
+            f"日経平均が**{nikkei_chg:+.2f}%**上げたのに**{chg_pct:+.2f}%**下落（対日経 **RS {rs:+.2f}%**）。地合いが良くても売られる個別の売り圧力・資金流出に注意が必要です。",
+        )
+    if rs <= -2.0:
+        return (
+            rs,
+            "underperform",
+            f"📉 市場比弱め (RS {rs:+.1f}%)",
+            f"日経平均（{nikkei_chg:+.2f}%）に比べて下げが大きく（対日経 **RS {rs:+.2f}%**）、相対的に売り圧力が強めでした。",
+        )
+    return (
+        rs,
+        "inline",
+        "",
+        f"日経平均（{nikkei_chg:+.2f}%）とほぼ同じ歩調でした（対日経 **RS {rs:+.2f}%**）。相場全体の風向きに素直に従った値動きです。",
+    )
+
+
+def _build_market_mood(
+    up_count: int,
+    down_count: int,
+    avg_chg: float,
+    avg_range: float,
+    top_sector: str,
+    macro: Optional[Dict[str, Any]] = None,
+) -> Dict[str, str]:
     total = max(up_count + down_count, 1)
     up_ratio = up_count / total
+    macro_prefix = ""
+    if macro:
+        bits = []
+        if "nikkei" in macro:
+            bits.append(f"日経平均 {macro['nikkei']['change_pct']:+.2f}%")
+        if "sox" in macro:
+            bits.append(f"前夜米SOX {macro['sox']['change_pct']:+.2f}%")
+        if "usdjpy" in macro:
+            fx_dir = "円安" if macro["usdjpy"]["change"] > 0 else "円高"
+            bits.append(f"ドル円 {macro['usdjpy']['close']:.1f}円({fx_dir})")
+        if bits:
+            macro_prefix = f"【外部環境】{' / '.join(bits)}。 "
+
     if up_ratio >= 0.7 and avg_chg >= 1.0:
         title = "☀️ 全面高・買い手優勢の強い相場"
-        desc = f"監視50銘柄の約{up_ratio*100:.0f}%が上昇（平均値幅{avg_range:.1f}%）。特に「{top_sector}」へ資金が集まりました。強い日に素直にトレンドに乗る押し目の形を学ぶのに良い日です。"
+        desc = f"{macro_prefix}監視銘柄の約{up_ratio*100:.0f}%が上昇（平均値幅{avg_range:.1f}%）。特に「{top_sector}」へ資金が集中しました。"
     elif up_ratio <= 0.3 and avg_chg <= -1.0:
         title = "☔ 全面安・売り圧力強めの警戒相場"
-        desc = f"全体の約{(1-up_ratio)*100:.0f}%が下落（平均値幅{avg_range:.1f}%）。こういう日に逆張りで飛びつく怖さと、VWAPの下で売られ続けるチャートの特徴を復習しておきましょう。"
+        desc = f"{macro_prefix}全体の約{(1-up_ratio)*100:.0f}%が下落（平均値幅{avg_range:.1f}%）。こういう日に逆行高した強い銘柄と、VWAP下で売られ続ける形を比較して学びましょう。"
     elif avg_range >= 4.0:
         title = "⚡ 激しい綱引き・ボラティリティ大の相場"
-        desc = f"上昇{up_count} vs 下落{down_count}と明暗が分かれつつ、平均値幅は{avg_range:.1f}%と大変活発！「{top_sector}」を中心に、強い業種と弱い業種の差や上ヒゲ・下ヒゲの攻防を見る絶好の教材日です。"
+        desc = f"{macro_prefix}上昇{up_count} vs 下落{down_count}と明暗が分かれつつ平均値幅{avg_range:.1f}%！「{top_sector}」を中心に強い株・弱い株の差を見る絶好の教材日です。"
     else:
         title = "⚖️ 方向感を探る落ち着いた選別相場"
-        desc = f"上昇{up_count} vs 下落{down_count}（平均値幅{avg_range:.1f}%）。全体が落ち着いている日ほど、出来高が急増して動いた個別銘柄や「{top_sector}」への資金集中が目立ちます。"
+        desc = f"{macro_prefix}上昇{up_count} vs 下落{down_count}（平均値幅{avg_range:.1f}%）。「{top_sector}」など資金が偏った主役銘柄に注目です。"
     return {"title": title, "desc": desc}
 
 
@@ -927,6 +1028,7 @@ def analyze_all_stocks(
     watchlist: List[Dict[str, str]],
     daily_map: Dict[str, pd.DataFrame],
     intraday_map: Dict[str, pd.DataFrame],
+    macro_map: Optional[Dict[str, pd.DataFrame]] = None,
 ) -> Dict[str, Any]:
     """全50銘柄の指標（MA・BB・RSI・MACD・VWAP）・解説・チャートデータを一括生成する。"""
     results: List[Dict[str, Any]] = []
@@ -1166,6 +1268,23 @@ def analyze_all_stocks(
     sector_ranking.sort(key=lambda x: x["turnover_oku"], reverse=True)
 
     market_date = max(latest_dates) if latest_dates else datetime.now().strftime("%Y-%m-%d")
+    macro_summary = _summarize_macro(macro_map, market_date)
+
+    # 対・日経平均 相対強度（RS）を全銘柄へ付与（日付一致時のみ算出）
+    nk = macro_summary.get("nikkei")
+    for r in results:
+        if nk and nk.get("as_of_date") == r["trade_date"]:
+            rs_val, rs_tag, rs_label, rs_comment = _evaluate_relative_strength(r["change_pct"], nk["change_pct"])
+            r["rs_nikkei"] = rs_val
+            r["rs_tag"] = rs_tag
+            r["rs_label"] = rs_label
+            r["rs_comment"] = rs_comment
+        else:
+            r["rs_nikkei"] = None
+            r["rs_tag"] = "none"
+            r["rs_label"] = ""
+            r["rs_comment"] = ""
+
     up_count = sum(1 for r in results if r["change"] > 0)
     down_count = sum(1 for r in results if r["change"] < 0)
     flat_count = len(results) - up_count - down_count
@@ -1173,7 +1292,7 @@ def analyze_all_stocks(
     avg_range = round(float(np.mean([r["range_pct"] for r in results])), 2) if results else 0.0
     total_turnover_oku = round(sum(r["turnover_oku"] for r in results), 1)
     top_sector_name = sector_ranking[0]["sector"] if sector_ranking else "主力株"
-    market_mood = _build_market_mood(up_count, down_count, avg_chg, avg_range, top_sector_name)
+    market_mood = _build_market_mood(up_count, down_count, avg_chg, avg_range, top_sector_name, macro=macro_summary)
 
     snapshot = {
         "market_date": market_date,
@@ -1186,6 +1305,7 @@ def analyze_all_stocks(
             "avg_change_pct": avg_chg,
             "avg_range_pct": avg_range,
             "total_turnover_oku": total_turnover_oku,
+            "macro": macro_summary,
             "market_mood": market_mood,
             "sector_ranking": sector_ranking[:8],
             "top_turnover_codes": [r["code"] for r in results[:10]],
