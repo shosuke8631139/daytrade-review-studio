@@ -450,21 +450,97 @@
 
     .chart-canvas-wrap {
       flex: 1;
-      min-height: 180px;
+      min-height: 210px;
       position: relative;
     }
     #chartContainer { width: 100%; height: 100%; }
 
+    .chart-zoom-bar {
+      flex-shrink: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 3px 0 1px;
+    }
+    .zoom-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .zoom-btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: #dbe6f5;
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+    }
+    .zoom-btn:hover { background: var(--bg-hover); border-color: var(--accent); color: #fff; }
+    .zoom-btn.active { background: rgba(56, 189, 248, 0.22); border-color: var(--accent); color: #fff; }
+    .btn-expand {
+      background: rgba(56, 189, 248, 0.18);
+      color: #e0f2fe;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+    }
+    .btn-expand:hover { background: rgba(56, 189, 248, 0.3); }
+    .btn-expand.active {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #fff;
+      border-color: #38bdf8;
+    }
+    .chart-hint-pill {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    /* Fullscreen / Maximized Chart Mode */
+    .max-header {
+      display: none;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    body.chart-maximized .max-header { display: flex; }
+    body.chart-maximized .chart-card {
+      position: fixed;
+      inset: 8px;
+      z-index: 65;
+      border-color: var(--accent);
+      box-shadow: 0 14px 44px rgba(0, 0, 0, 0.72);
+      padding: 10px 14px;
+    }
+    body.chart-maximized .chart-canvas-wrap {
+      min-height: 280px;
+    }
+    body.chart-maximized #subChartContainer {
+      height: 132px;
+    }
+
     .subchart-wrap {
       flex-shrink: 0;
       border-top: 1px solid rgba(37, 52, 77, 0.8);
-      padding-top: 5px;
+      padding-top: 4px;
     }
     .subchart-head {
       display: flex; justify-content: space-between; align-items: center;
       margin-bottom: 2px; font-size: 11px;
     }
-    #subChartContainer { width: 100%; height: 112px; }
+    #subChartContainer { width: 100%; height: 94px; }
 
     /* Right Pane: Same-Eye-Level Story & Analysis Panel (独立スクロール!) */
     .story-pane {
@@ -533,8 +609,8 @@
     }
     .tc-story { margin: 0; font-size: 12.8px; color: #dbe6f5; line-height: 1.68; }
     .tc-story strong { color: #fff; }
-    .tc-hint { margin-top: 5px; font-size: 11px; color: var(--accent); display: none; }
-    .timeline-card.active .tc-hint { display: block; }
+    .tc-hint { margin-top: 6px; font-size: 11px; color: var(--accent); display: none; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .timeline-card.active .tc-hint { display: flex; }
 
     .com-card {
       background: var(--bg-card); border: 1px solid var(--border);
@@ -639,9 +715,12 @@
         border-bottom: 1px solid var(--border);
         background: var(--bg);
       }
-      .chart-canvas-wrap { height: 225px; min-height: 225px; flex: none; }
-      #subChartContainer { height: 90px; }
+      .chart-canvas-wrap { height: 245px; min-height: 245px; flex: none; }
+      body.chart-maximized .chart-canvas-wrap { height: auto; flex: 1; min-height: 240px; }
+      #subChartContainer { height: 84px; }
+      body.chart-maximized #subChartContainer { height: 100px; }
       .ind-bar { flex-wrap: nowrap; overflow-x: auto; }
+      .chart-hint-pill { display: none; }
       .story-pane { border-left: none; overflow: visible; }
       .story-body { overflow: visible; }
       .guide-card { grid-template-columns: 1fr; }
@@ -908,6 +987,9 @@
       candleTheme: loadLS(LS_KEYS.candleTheme, "jp"), // jp (赤陽線) | us (緑陽線)
       rightTab: "timeline", // timeline | summary | defense | study
       activeStepIdx: 0,
+      chartMaximized: false,
+      cleanChart: false,
+      autoZoomTimeline: false,
       replay: { active: false, idx: 0, timer: null, pos: null, trades: [], passes: 0, entryLine: null },
       defense: { entry: "", stop: "", target: "", clickStep: null },
       hmFilter: "ALL",
@@ -1296,6 +1378,21 @@
         </div>
 
         <div class="chart-card">
+          <div class="max-header">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="badge badge-a num">${st.code}</span>
+              <strong style="font-size:15px;">${st.name}</strong>
+              <span class="num" style="font-weight:700;">${fmtPrice(st.close)}</span>
+              <span class="${chgCls} num" style="font-weight:700;">${fmtSignedPct(st.change_pct)}</span>
+              ${st.vwap ? `<span class="muted num" style="font-size:11.5px;">VWAP ${fmtPrice(st.vwap)}</span>` : ""}
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+              <button class="btn btn-ghost" onclick="stepStock(-1)" title="前の銘柄 (↑キー)">◀ 前銘柄</button>
+              <button class="btn btn-ghost" onclick="stepStock(1)" title="次の銘柄 (↓キー)">次銘柄 ▶</button>
+              <button class="btn btn-primary" onclick="toggleChartMaximize(false)" title="通常表示に戻す (ESCキー)">✕ 元に戻す (ESC)</button>
+            </div>
+          </div>
+
           <div class="chart-toolbar">
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <div class="chart-tabs">
@@ -1312,7 +1409,29 @@
                 <button class="chart-tab ${state.subMode === "none" ? "active" : ""}" onclick="setSubMode('none')">非表示</button>
               </div>
               <button class="btn btn-ghost" onclick="toggleCandleTheme()" title="陽線・陰線の色を日本式(赤陽線)と米国式(緑陽線)で切替">${state.candleTheme === "us" ? "🇺🇸 緑陽線" : "🇯🇵 赤陽線"}</button>
+              <button class="btn btn-expand ${state.chartMaximized ? "active" : ""}" id="btnChartMax" onclick="toggleChartMaximize()" title="チャートを画面いっぱいに拡大表示 (Fキー)">${state.chartMaximized ? "✕ 元に戻す" : "⛶ 拡大表示"}</button>
             </div>
+          </div>
+
+          <div class="chart-zoom-bar">
+            <div class="zoom-group">
+              <button class="zoom-btn" onclick="zoomChart(0.65)" title="ローソク足を拡大 (+キー)">🔍＋ 拡大</button>
+              <button class="zoom-btn" onclick="zoomChart(1.5)" title="ローソク足を縮小 (-キー)">🔍－ 縮小</button>
+              <button class="zoom-btn" onclick="resetChartZoom()" title="全体表示と価格軸をリセット (0キー / ダブルクリック)">↺ 全体表示</button>
+              <button class="zoom-btn" onclick="resetPriceScaleOnly()" title="価格の縦幅を自動調整に戻す">↕ 縦幅フィット</button>
+            </div>
+            <div class="zoom-group">
+              ${!isDaily ? `
+                <button class="zoom-btn" onclick="zoomSession('am')" title="前場(9:00〜11:30)にズーム">🌅 前場</button>
+                <button class="zoom-btn" onclick="zoomSession('pm')" title="後場(12:30〜15:30)にズーム">🌆 後場</button>
+                <button class="zoom-btn" onclick="zoomSession('recent')" title="直近約2時間にズーム">🕒 直近2h</button>
+              ` : `
+                <button class="zoom-btn" onclick="zoomSession('2w')" title="直近2週間にズーム">📅 2週間</button>
+                <button class="zoom-btn" onclick="zoomSession('1m')" title="直近1ヶ月にズーム">📅 1ヶ月</button>
+              `}
+              <button class="zoom-btn ${state.cleanChart ? "active" : ""}" id="btnCleanChart" onclick="toggleCleanChart()" title="補助線を一時非表示にしてローソク足をくっきり見る">✨ ${state.cleanChart ? "通常に戻す" : "線スッキリ"}</button>
+            </div>
+            <span class="chart-hint-pill">ホイール:拡縮 / ドラッグ:移動 / ダブルクリック:全体</span>
           </div>
 
           <div class="replay-bar ${state.replay.active ? "on" : ""}" id="replayBar" style="flex-direction:column;align-items:stretch;gap:6px;">
@@ -1401,8 +1520,9 @@
             <span class="step-nav-info">${modeLabel}（${safeIdx + 1}/${tl.length}）</span>
             <button class="btn btn-primary" onclick="stepTimeline(1)" ${safeIdx >= tl.length - 1 ? "disabled" : ""}>次へ ▶</button>
           </div>
-          <div style="font-size:11.5px;color:var(--text-muted);padding:0 2px;">
-            👆 カードをクリック（または「次へ ▶」）すると、左のチャートの<strong style="color:#fff;">該当ローソク足にピタッと照準が合います</strong>。
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--text-muted);padding:0 2px;">
+            <span>👆 カードをクリックすると左の<strong style="color:#fff;">該当ローソク足に照準</strong>が合います。</span>
+            <button class="zoom-btn ${state.autoZoomTimeline ? "active" : ""}" style="padding:2px 7px;font-size:11px;" onclick="toggleAutoZoomTimeline()" title="ONにすると①〜⑤を押した瞬間にそのローソク足周辺へ自動で拡大します">🔍 自動拡大: ${state.autoZoomTimeline ? "ON" : "OFF"}</button>
           </div>
           ${tl.map((ev, idx) => `
             <article class="timeline-card ${idx === safeIdx ? "active" : ""}" style="border-left-color:${ev.color};" onclick="focusTimelineStep(${idx})">
@@ -1411,7 +1531,10 @@
                 <span class="tc-candle">${ev.candle_badge}</span>
               </div>
               <p class="tc-story">${mdBoldToHtml(ev.story)}</p>
-              <div class="tc-hint">📍 左のチャートで「${ev.pin_text}」の位置を照準中</div>
+              <div class="tc-hint">
+                <span>📍 「${ev.pin_text}」の位置を照準中</span>
+                <button class="zoom-btn" style="padding:2px 7px;font-size:10.5px;" onclick="event.stopPropagation();zoomToBarTime(${typeof ev.time === "string" ? `'${ev.time}'` : ev.time}, 12);">🔍 ここを拡大</button>
+              </div>
             </article>
           `).join("")}
 
@@ -1431,7 +1554,7 @@
             </div>
           </div>`}
         `;
-        if (!state.replay.active) focusTimelineStep(safeIdx, false);
+        if (!state.replay.active) focusTimelineStep(safeIdx, false, false);
       } else if (state.rightTab === "summary") {
         body.innerHTML = `
           ${st.rs_comment ? `
@@ -1588,7 +1711,7 @@
       focusTimelineStep(next, true);
     }
 
-    function focusTimelineStep(idx, scrollCard = false) {
+    function focusTimelineStep(idx, scrollCard = false, isUserAction = true) {
       const st = getCurrentStock();
       const tl = getActiveTimeline(st);
       if (!tl[idx]) return;
@@ -1628,9 +1751,176 @@
             try { ctx.subChart.setCrosshairPosition(sv, bar.time, ctx.subPrimarySeries); } catch {}
           }
         }
+        if (state.autoZoomTimeline && isUserAction) {
+          zoomToBarTime(bar.time, 12);
+        }
       }
       // アクティブピンを強調再描画
       applyMarkers();
+    }
+
+    // ===== チャート拡大・縮小・全画面・スッキリ表示 =====
+    function resizeActiveCharts() {
+      const ctx = state.chartCtx;
+      if (!ctx) return;
+      const mainEl = document.getElementById("chartContainer");
+      const subEl = document.getElementById("subChartContainer");
+      if (mainEl && mainEl.clientWidth > 0 && mainEl.clientHeight > 0) {
+        ctx.mainChart.applyOptions({ width: mainEl.clientWidth, height: mainEl.clientHeight });
+      }
+      if (ctx.subChart && subEl && subEl.clientWidth > 0 && subEl.clientHeight > 0) {
+        ctx.subChart.applyOptions({ width: subEl.clientWidth, height: subEl.clientHeight });
+      }
+    }
+
+    function toggleChartMaximize(forceState) {
+      const next = typeof forceState === "boolean" ? forceState : !state.chartMaximized;
+      state.chartMaximized = next;
+      document.body.classList.toggle("chart-maximized", next);
+      const btn = document.getElementById("btnChartMax");
+      if (btn) {
+        btn.classList.toggle("active", next);
+        btn.textContent = next ? "✕ 元に戻す" : "⛶ 拡大表示";
+      }
+      requestAnimationFrame(() => {
+        resizeActiveCharts();
+        setTimeout(resizeActiveCharts, 80);
+      });
+    }
+
+    function stepStock(delta) {
+      if (!state.filtered.length) return;
+      const idx = state.filtered.findIndex(x => x.code === state.selectedCode);
+      const next = Math.max(0, Math.min(state.filtered.length - 1, idx + delta));
+      if (next !== idx) selectStock(state.filtered[next].code);
+    }
+
+    function applyVisibleRange(from, to) {
+      const ctx = state.chartCtx;
+      if (!ctx) return;
+      try {
+        ctx.mainChart.timeScale().setVisibleLogicalRange({ from, to });
+        if (ctx.subChart) ctx.subChart.timeScale().setVisibleLogicalRange({ from, to });
+      } catch {}
+    }
+
+    function zoomChart(factor) {
+      const ctx = state.chartCtx;
+      if (!ctx || !ctx.rawData.length) return;
+      const ts = ctx.mainChart.timeScale();
+      const range = ts.getVisibleLogicalRange();
+      if (!range) return;
+      const len = ctx.rawData.length;
+      const span = Math.max(4, range.to - range.from);
+      const minSpan = 8;
+      const maxSpan = len + 12;
+      const newSpan = Math.max(minSpan, Math.min(maxSpan, span * factor));
+      const center = (range.from + range.to) / 2;
+      let from = center - newSpan / 2;
+      let to = center + newSpan / 2;
+      if (to > len + 6) {
+        to = len + 4;
+        from = to - newSpan;
+      }
+      if (from < -3) {
+        from = -2;
+        to = from + newSpan;
+      }
+      applyVisibleRange(from, to);
+    }
+
+    function resetPriceScaleOnly() {
+      const ctx = state.chartCtx;
+      if (!ctx) return;
+      try {
+        ctx.mainChart.priceScale("right").applyOptions({ autoScale: true });
+        ctx.seriesMap.candle.priceScale().applyOptions({ autoScale: true });
+      } catch {}
+    }
+
+    function resetChartZoom() {
+      const ctx = state.chartCtx;
+      if (!ctx) return;
+      try {
+        ctx.mainChart.timeScale().fitContent();
+        resetPriceScaleOnly();
+        if (ctx.subChart) {
+          const lr = ctx.mainChart.timeScale().getVisibleLogicalRange();
+          if (lr) ctx.subChart.timeScale().setVisibleLogicalRange(lr);
+        }
+      } catch {}
+    }
+
+    function zoomToBarTime(timeVal, halfWindow = 12) {
+      const ctx = state.chartCtx;
+      if (!ctx || !ctx.rawData.length) return;
+      const idx = ctx.rawData.findIndex(d => d.time === timeVal);
+      if (idx < 0) return;
+      const len = ctx.rawData.length;
+      const from = Math.max(-1, idx - halfWindow);
+      const to = Math.min(len + 3, idx + halfWindow + 1);
+      applyVisibleRange(from, to);
+      resetPriceScaleOnly();
+    }
+
+    function zoomSession(kind) {
+      const ctx = state.chartCtx;
+      if (!ctx || !ctx.rawData.length) return;
+      const data = ctx.rawData;
+      const len = data.length;
+      if (kind === "recent") {
+        applyVisibleRange(Math.max(-1, len - 24), len + 3);
+        resetPriceScaleOnly();
+        return;
+      }
+      if (kind === "2w") {
+        applyVisibleRange(Math.max(-1, len - 12), len + 2);
+        resetPriceScaleOnly();
+        return;
+      }
+      if (kind === "1m") {
+        applyVisibleRange(Math.max(-1, len - 24), len + 2);
+        resetPriceScaleOnly();
+        return;
+      }
+      if (kind === "am" || kind === "pm") {
+        const lastDate = data[len - 1].date;
+        const idxs = [];
+        data.forEach((d, i) => {
+          if (d.date !== lastDate) return;
+          const hm = (d.label || "").split(" ")[1] || "";
+          if (kind === "am" && hm >= "09:00" && hm <= "11:35") idxs.push(i);
+          if (kind === "pm" && hm >= "12:30" && hm <= "15:35") idxs.push(i);
+        });
+        if (idxs.length >= 2) {
+          applyVisibleRange(Math.max(-1, idxs[0] - 1), Math.min(len + 3, idxs[idxs.length - 1] + 2));
+          resetPriceScaleOnly();
+        } else {
+          showToast(kind === "am" ? "前場データが見つかりません" : "後場データが見つかりません");
+        }
+      }
+    }
+
+    function toggleCleanChart() {
+      state.cleanChart = !state.cleanChart;
+      applyIndicatorVisibility();
+      const btn = document.getElementById("btnCleanChart");
+      if (btn) {
+        btn.classList.toggle("active", state.cleanChart);
+        btn.textContent = state.cleanChart ? "✨ 通常に戻す" : "✨ 線スッキリ";
+      }
+      showToast(state.cleanChart ? "✨ 補助線を一時OFFにしてローソク足をくっきり表示しました" : "補助線の表示を元に戻しました");
+    }
+
+    function toggleAutoZoomTimeline() {
+      state.autoZoomTimeline = !state.autoZoomTimeline;
+      const st = getCurrentStock();
+      if (st) renderStoryPane(st);
+      if (state.autoZoomTimeline && st) {
+        const tl = getActiveTimeline(st);
+        if (tl[state.activeStepIdx]) zoomToBarTime(tl[state.activeStepIdx].time, 12);
+      }
+      showToast(state.autoZoomTimeline ? "🔍 実況カードを押すと該当箇所へ自動拡大します" : "自動拡大をOFFにしました");
     }
 
     function toggleCheck(key, idx) {
@@ -1673,6 +1963,9 @@
       if (st) renderChartStage(st);
     }
     function toggleIndicator(key) {
+      state.cleanChart = false;
+      const cleanBtn = document.getElementById("btnCleanChart");
+      if (cleanBtn) { cleanBtn.classList.remove("active"); cleanBtn.textContent = "✨ 線スッキリ"; }
       state.indicators[key] = !state.indicators[key];
       saveLS(LS_KEYS.ind, state.indicators);
       applyIndicatorVisibility();
@@ -1725,16 +2018,22 @@
       const commonOpts = {
         layout: {
           background: { type: "solid", color: "#111a2a" },
-          textColor: "#a8b8d0",
+          textColor: "#cbd5e1",
+          fontSize: 12,
           fontFamily: "'Inter', 'Noto Sans JP', sans-serif",
         },
         grid: {
-          vertLines: { color: "rgba(37, 52, 77, 0.45)" },
-          horzLines: { color: "rgba(37, 52, 77, 0.45)" },
+          vertLines: { color: "rgba(37, 52, 77, 0.30)" },
+          horzLines: { color: "rgba(37, 52, 77, 0.30)" },
         },
-        crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
-        rightPriceScale: { borderColor: "#25344d", minimumWidth: 72 },
+        crosshair: {
+          mode: LightweightCharts.CrosshairMode.Normal,
+          vertLine: { color: "rgba(56, 189, 248, 0.55)", labelBackgroundColor: "#1e3a5f" },
+          horzLine: { color: "rgba(56, 189, 248, 0.55)", labelBackgroundColor: "#1e3a5f" },
+        },
+        rightPriceScale: { borderColor: "#25344d", minimumWidth: 76 },
         handleScroll: { vertTouchDrag: false },
+        handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: { time: true, price: true } },
       };
 
       const mainChart = LightweightCharts.createChart(mainEl, {
@@ -1746,6 +2045,9 @@
           visible: !showSub,
           timeVisible: !isDaily,
           secondsVisible: false,
+          rightOffset: 4,
+          minBarSpacing: 3,
+          barSpacing: isDaily ? 9 : 11,
         },
       });
 
@@ -1776,14 +2078,14 @@
       const seriesMap = {
         candle: candleSeries,
         volume: volSeries,
-        bbMid: makeLine("bb_mid", "rgba(148, 163, 184, 0.85)", 1.2),
-        bbU1: makeLine("bb_u1", "rgba(34, 211, 238, 0.36)", 1.0, LightweightCharts.LineStyle.Dotted),
-        bbL1: makeLine("bb_l1", "rgba(34, 211, 238, 0.36)", 1.0, LightweightCharts.LineStyle.Dotted),
-        bbU2: makeLine("bb_u2", "rgba(34, 211, 238, 0.78)", 1.3, LightweightCharts.LineStyle.Dashed),
-        bbL2: makeLine("bb_l2", "rgba(34, 211, 238, 0.78)", 1.3, LightweightCharts.LineStyle.Dashed),
-        ma5: isDaily ? makeLine("ma5", "#facc15", 1.5) : null,
-        ma25: isDaily ? makeLine("ma25", "#c084fc", 1.5) : null,
-        ma75: isDaily ? makeLine("ma75", "#38bdf8", 1.5) : null,
+        bbMid: makeLine("bb_mid", "rgba(148, 163, 184, 0.72)", 1.1),
+        bbU1: makeLine("bb_u1", "rgba(34, 211, 238, 0.24)", 1.0, LightweightCharts.LineStyle.Dotted),
+        bbL1: makeLine("bb_l1", "rgba(34, 211, 238, 0.24)", 1.0, LightweightCharts.LineStyle.Dotted),
+        bbU2: makeLine("bb_u2", "rgba(34, 211, 238, 0.72)", 1.2, LightweightCharts.LineStyle.Dashed),
+        bbL2: makeLine("bb_l2", "rgba(34, 211, 238, 0.72)", 1.2, LightweightCharts.LineStyle.Dashed),
+        ma5: isDaily ? makeLine("ma5", "#facc15", 1.6) : null,
+        ma25: isDaily ? makeLine("ma25", "#c084fc", 1.6) : null,
+        ma75: isDaily ? makeLine("ma75", "#38bdf8", 1.6) : null,
         vwap: !isDaily ? makeLine("vwap", "#fb923c", 2.0, LightweightCharts.LineStyle.Solid, true) : null,
       };
 
@@ -1798,7 +2100,7 @@
           ...commonOpts,
           width: subEl.clientWidth,
           height: subEl.clientHeight,
-          timeScale: { borderColor: "#25344d", visible: true, timeVisible: !isDaily, secondsVisible: false },
+          timeScale: { borderColor: "#25344d", visible: true, timeVisible: !isDaily, secondsVisible: false, rightOffset: 4, minBarSpacing: 3, barSpacing: isDaily ? 9 : 11 },
         });
         if (state.subMode === "rsi") {
           subTitle.textContent = "📊 RSI(14) — 70超:過熱 / 30以下:売られすぎ";
@@ -1913,6 +2215,9 @@
         else recalcDefense(true);
       });
 
+      // チャートをダブルクリックで全体表示リセット
+      mainEl.ondblclick = () => resetChartZoom();
+
       state.chartCtx = { mainChart, subChart, subPrimarySeries, subSeriesMap, seriesMap, levelLines: [], defenseLines: [], rawData, st, isDaily, ro, dataByTime, updateOverlay };
       applyIndicatorVisibility();
       mainChart.timeScale().fitContent();
@@ -1927,7 +2232,7 @@
     function applyMarkers() {
       const ctx = state.chartCtx;
       if (!ctx) return;
-      if (!state.indicators.pins) {
+      if (!state.indicators.pins || state.cleanChart) {
         ctx.seriesMap.candle.setMarkers([]);
         return;
       }
@@ -1956,18 +2261,20 @@
       const ind = state.indicators;
 
       applyMarkers();
-      ["bbMid", "bbU1", "bbL1", "bbU2", "bbL2"].forEach(k => seriesMap[k]?.applyOptions({ visible: !!ind.bb }));
+      const showBB = !!ind.bb && !state.cleanChart;
+      const showLevels = !!ind.levels && !state.cleanChart;
+      ["bbMid", "bbU1", "bbL1", "bbU2", "bbL2"].forEach(k => seriesMap[k]?.applyOptions({ visible: showBB }));
       ["ma5", "ma25", "ma75"].forEach(k => seriesMap[k]?.applyOptions({ visible: !!ind.ma && isDaily }));
       seriesMap.vwap?.applyOptions({ visible: !!ind.vwap && !isDaily });
       seriesMap.volume?.applyOptions({ visible: !!ind.volume });
 
       seriesMap.candle.priceScale().applyOptions({
-        scaleMargins: ind.volume ? { top: 0.12, bottom: 0.24 } : { top: 0.12, bottom: 0.06 },
+        scaleMargins: ind.volume ? { top: 0.10, bottom: 0.22 } : { top: 0.10, bottom: 0.06 },
       });
 
       ctx.levelLines.forEach(line => { try { seriesMap.candle.removePriceLine(line); } catch {} });
       ctx.levelLines = [];
-      if (ind.levels) {
+      if (showLevels) {
         const addLine = (price, color, title) => {
           if (price === null || price === undefined) return;
           ctx.levelLines.push(seriesMap.candle.createPriceLine({
@@ -3366,6 +3673,22 @@
 
     document.addEventListener("keydown", e => {
       if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+      if (e.key === "Escape") {
+        const openModals = ["guideModal", "quizModal", "mindsetModal", "heatmapModal", "playbookModal", "volume500Modal"]
+          .filter(id => document.getElementById(id)?.classList.contains("open"));
+        if (openModals.length) {
+          openModals.forEach(closeModal);
+        } else if (state.chartMaximized) {
+          toggleChartMaximize(false);
+        }
+        return;
+      }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === "f" || e.key === "F") { e.preventDefault(); toggleChartMaximize(); return; }
+        if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomChart(0.65); return; }
+        if (e.key === "-") { e.preventDefault(); zoomChart(1.5); return; }
+        if (e.key === "0") { e.preventDefault(); resetChartZoom(); return; }
+      }
       if (state.replay.active) {
         if (e.key === "ArrowRight") { e.preventDefault(); replayStep(1); return; }
         if (e.key === "ArrowLeft") { e.preventDefault(); replayStep(-1); return; }
@@ -3378,8 +3701,6 @@
         e.preventDefault(); selectStock(state.filtered[idx + 1].code);
       } else if (e.key === "ArrowUp" && idx > 0) {
         e.preventDefault(); selectStock(state.filtered[idx - 1].code);
-      } else if (e.key === "Escape") {
-        ["guideModal", "quizModal", "mindsetModal", "heatmapModal", "playbookModal", "volume500Modal"].forEach(closeModal);
       }
     });
 
