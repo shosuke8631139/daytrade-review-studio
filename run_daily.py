@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
 from src.analyzer import analyze_all_stocks
 from src.fetcher import BASE_DIR, REPORTS_DIR, SNAPSHOT_DIR, fetch_all_market_data, fetch_macro_indicators, load_watchlist
-from src.ranking import fetch_tse_turnover_ranking, merge_watchlist_with_tse_ranking
+from src.ranking import fetch_tse_turnover_ranking, fetch_tse_volume_top500, merge_watchlist_with_tse_ranking
 from src.reporter import generate_markdown_report
 
 DOCS_DIR = BASE_DIR / "docs"
@@ -23,8 +24,8 @@ def sync_public_site(max_days: int = 15) -> Path:
     shutil.copy2(STATIC_DIR / "index.html", DOCS_DIR / "index.html")
     (DOCS_DIR / ".nojekyll").write_text("", encoding="utf-8")
 
-    # 最新スナップショット＋直近 max_days 営業日分をコピー（リポジトリ肥大化防止）
-    for name in ("latest.json", "index.json"):
+    # 最新スナップショット＋直近 max_days 営業日分＋出来高500社データをコピー
+    for name in ("latest.json", "index.json", "volume_top500.json"):
         src = SNAPSHOT_DIR / name
         if src.exists():
             shutil.copy2(src, docs_snap / name)
@@ -64,10 +65,17 @@ def run_pipeline(progress_callback=None):
         watchlist, progress_callback=progress_callback
     )
     if progress_callback:
-        progress_callback(89, "日経平均・ドル円・米SOXなど外部マクロ指標を取得中...")
+        progress_callback(89, "日経平均・ドル円・米SOXと東証・出来高上位500社を取得中...")
     macro_map = fetch_macro_indicators()
+    vol500 = fetch_tse_volume_top500(pages=10)
+    if vol500.get("count", 0) > 0:
+        SNAPSHOT_DIR.mkdir(parents=True, exist_ok=True)
+        (SNAPSHOT_DIR / "volume_top500.json").write_text(
+            json.dumps(vol500, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
     if progress_callback:
-        progress_callback(91, "ボリンジャーバンド・RSI・MACD・相対強度(RS)と日本語解説を生成中...")
+        progress_callback(92, "ボリンジャーバンド・RSI・MACD・相対強度(RS)と日本語解説を生成中...")
     snapshot = analyze_all_stocks(watchlist, daily_map, intraday_map, macro_map=macro_map)
     if progress_callback:
         progress_callback(95, "Markdown振り返りレポートと公開用ファイルを出力中...")

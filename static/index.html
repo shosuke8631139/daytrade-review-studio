@@ -112,6 +112,28 @@
     }
     .btn-heatmap { background: rgba(244, 63, 94, 0.16); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.4); }
     .btn-playbook { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .btn-vol500 { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.42); }
+    .btn-vol500:hover { background: rgba(56, 189, 248, 0.26); }
+    .vol500-table-wrap {
+      overflow: auto; max-height: 60vh; border: 1px solid var(--border); border-radius: 10px;
+      background: var(--bg-card);
+    }
+    .vol500-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .vol500-table th {
+      position: sticky; top: 0; z-index: 5; background: #0f172a;
+      color: var(--text-muted); font-weight: 700; text-align: left;
+      padding: 8px 9px; border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    .vol500-table td {
+      padding: 7px 9px; border-bottom: 1px solid rgba(37, 52, 77, 0.55); white-space: nowrap;
+    }
+    .vol500-table tr:hover td { background: var(--bg-hover); }
+    .ext-link {
+      display: inline-block; padding: 2px 6px; border-radius: 5px; font-size: 11px;
+      background: var(--bg-elev); border: 1px solid var(--border); color: #cbd5e1;
+      text-decoration: none;
+    }
+    .ext-link:hover { border-color: var(--accent); color: #fff; }
     .badge-rs-up { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
     .badge-rs-dn { background: rgba(244, 63, 94, 0.16); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.35); }
 
@@ -639,6 +661,7 @@
     <div class="header-meta">
       <div class="market-pills" id="marketPills"></div>
       <select id="dateSelect" title="過去の振り返り日を選択"></select>
+      <button class="btn btn-vol500" id="btnVol500">📊 出来高500</button>
       <button class="btn btn-heatmap" id="btnHeatmap">🗺️ ヒートマップ</button>
       <button class="btn btn-playbook" id="btnPlaybook">📚 図鑑<span id="pbCountBadge" class="num"></span></button>
       <button class="btn btn-mindset" id="btnMindset">🧭 心得</button>
@@ -790,6 +813,17 @@
   </div>
   <input type="file" id="pbImportInput" accept=".json" style="display:none;" />
 
+  <!-- 📊 東証・前日出来高上位500社ランキングモーダル -->
+  <div class="modal-backdrop" id="volume500Modal">
+    <div class="modal-box" style="max-width:1080px;">
+      <div class="modal-head">
+        <h2>📊 東証・出来高ランキング 上位500社（全市場）</h2>
+        <button class="btn btn-ghost" onclick="closeModal('volume500Modal')">✕ 閉じる</button>
+      </div>
+      <div class="modal-body" id="volume500ModalBody"></div>
+    </div>
+  </div>
+
   <div id="toast"></div>
 
   <script>
@@ -836,6 +870,14 @@
         const r = await fetch(u, { cache: "no-cache" });
         return r.ok ? r.text() : null;
       },
+      async getVolume500() {
+        const u = this.mode === "local" ? "./api/volume500" : "./data/snapshots/volume_top500.json";
+        try {
+          const r = await fetch(u, { cache: "no-cache" });
+          if (r.ok) return r.json();
+        } catch {}
+        return { count: 0, items: [] };
+      },
     };
 
     const LS_KEYS = {
@@ -869,6 +911,11 @@
       replay: { active: false, idx: 0, timer: null, pos: null, trades: [], passes: 0, entryLine: null },
       defense: { entry: "", stop: "", target: "", clickStep: null },
       hmFilter: "ALL",
+      vol500Data: null,
+      vol500Band: "ALL",
+      vol500Market: "NO_ETF",
+      vol500Sort: "volume",
+      vol500Search: "",
       pbOwnerTab: "mine",
       pbGradeFilter: "ALL",
       pbSearch: "",
@@ -3121,6 +3168,146 @@
       showToast("今日のPlayBookまとめをコピーしました！");
     }
 
+    // ===== 📊 東証・前日出来高上位500社ランキングモーダル =====
+    async function openVolume500Modal() {
+      const body = document.getElementById("volume500ModalBody");
+      document.getElementById("volume500Modal").classList.add("open");
+      if (!state.vol500Data) {
+        body.innerHTML = `<div style="text-align:center;padding:30px;color:var(--text-muted);">東証・出来高上位500社データを読み込み中...</div>`;
+        state.vol500Data = await DataClient.getVolume500();
+      }
+      renderVolume500Body();
+    }
+
+    function fmtManKabu(v) {
+      if (!v) return "-";
+      const man = v / 10000;
+      if (man >= 1000) return `${Math.round(man).toLocaleString("ja-JP")}万株`;
+      if (man >= 10) return `${man.toFixed(1)}万株`;
+      return `${man.toFixed(2)}万株`;
+    }
+
+    async function copyWatchlistCsvRow(code, name, band) {
+      const safeBand = band === "A" ? "A" : "B";
+      const row = `${code},${name},${safeBand},出来高500注目,SUB,出来高上位500社からピックアップ`;
+      await navigator.clipboard.writeText(row);
+      showToast(`watchlist.csv 追加用の1行（${code} ${name}）をコピーしました！`);
+    }
+
+    function renderVolume500Body() {
+      const data = state.vol500Data || { count: 0, items: [] };
+      const body = document.getElementById("volume500ModalBody");
+      if (!data.items || !data.items.length) {
+        body.innerHTML = `<div style="text-align:center;padding:30px;color:var(--text-muted);">出来高500社データがまだありません。最新データを更新してください。</div>`;
+        return;
+      }
+
+      const analyzedCodes = new Set((state.snapshot?.stocks || []).map(s => s.code));
+      const q = (state.vol500Search || "").trim().toLowerCase();
+      let list = [...data.items];
+
+      if (state.vol500Band !== "ALL") list = list.filter(x => x.price_band === state.vol500Band);
+      if (state.vol500Market === "NO_ETF") list = list.filter(x => !x.is_etf);
+      else if (state.vol500Market === "ANALYZED") list = list.filter(x => analyzedCodes.has(x.code));
+      else if (state.vol500Market !== "ALL") list = list.filter(x => x.market === state.vol500Market);
+
+      if (q) {
+        list = list.filter(x => x.code.toLowerCase().includes(q) || x.name.toLowerCase().includes(q));
+      }
+
+      if (state.vol500Sort === "volume") list.sort((a, b) => a.rank - b.rank);
+      else if (state.vol500Sort === "turnover") list.sort((a, b) => b.est_turnover_oku - a.est_turnover_oku);
+      else if (state.vol500Sort === "chg_desc") list.sort((a, b) => b.change_pct - a.change_pct);
+      else if (state.vol500Sort === "chg_asc") list.sort((a, b) => a.change_pct - b.change_pct);
+      else if (state.vol500Sort === "lot_asc") list.sort((a, b) => a.lot_man - b.lot_man);
+
+      body.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <span class="pill">基準日 <strong class="num">${data.date_label || state.snapshot?.market_date || "-"}</strong></span>
+            <span class="pill">表示中 <strong class="num">${list.length}</strong> / ${data.count}社</span>
+            <span class="muted" style="font-size:11.5px;">※「📊詳細チャート」付きは本体の5分足＆①〜⑤実況へ即ジャンプ！</span>
+          </div>
+          <input type="text" placeholder="🔍 500社からコード・銘柄名検索..." value="${state.vol500Search.replace(/"/g, "&quot;")}" oninput="state.vol500Search=this.value;renderVolume500Body();" style="min-width:210px;" />
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="chart-tabs">
+            <button class="chart-tab ${state.vol500Band === "ALL" ? "active" : ""}" onclick="state.vol500Band='ALL';renderVolume500Body();">全資金帯</button>
+            <button class="chart-tab ${state.vol500Band === "A" ? "active" : ""}" onclick="state.vol500Band='A';renderVolume500Body();">A: 30万↓</button>
+            <button class="chart-tab ${state.vol500Band === "B" ? "active" : ""}" onclick="state.vol500Band='B';renderVolume500Body();">B: 30〜90万</button>
+            <button class="chart-tab ${state.vol500Band === "OVER" ? "active" : ""}" onclick="state.vol500Band='OVER';renderVolume500Body();">90万超</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <select onchange="state.vol500Market=this.value;renderVolume500Body();">
+              <option value="NO_ETF" ${state.vol500Market === "NO_ETF" ? "selected" : ""}>ETF除く個別株</option>
+              <option value="ALL" ${state.vol500Market === "ALL" ? "selected" : ""}>全市場（ETF含む）</option>
+              <option value="東証PRM" ${state.vol500Market === "東証PRM" ? "selected" : ""}>東証プライムのみ</option>
+              <option value="東証STD" ${state.vol500Market === "東証STD" ? "selected" : ""}>東証スタンダードのみ</option>
+              <option value="東証GRT" ${state.vol500Market === "東証GRT" ? "selected" : ""}>東証グロースのみ</option>
+              <option value="ANALYZED" ${state.vol500Market === "ANALYZED" ? "selected" : ""}>📊 詳細チャート対応のみ</option>
+            </select>
+            <select onchange="state.vol500Sort=this.value;renderVolume500Body();">
+              <option value="volume" ${state.vol500Sort === "volume" ? "selected" : ""}>📊 出来高が多い順（1〜500位）</option>
+              <option value="turnover" ${state.vol500Sort === "turnover" ? "selected" : ""}>💰 概算売買代金が多い順</option>
+              <option value="chg_desc" ${state.vol500Sort === "chg_desc" ? "selected" : ""}>📈 値上がり率順</option>
+              <option value="chg_asc" ${state.vol500Sort === "chg_asc" ? "selected" : ""}>📉 値下がり率順</option>
+              <option value="lot_asc" ${state.vol500Sort === "lot_asc" ? "selected" : ""}>🪙 100株資金が安い順</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="vol500-table-wrap">
+          <table class="vol500-table">
+            <thead>
+              <tr>
+                <th>出来高順位</th>
+                <th>コード / 銘柄名</th>
+                <th>市場</th>
+                <th>100株目安</th>
+                <th style="text-align:right;">終値</th>
+                <th style="text-align:right;">前日比</th>
+                <th style="text-align:right;">出来高</th>
+                <th style="text-align:right;">概算売買代金</th>
+                <th>チャート / 追加</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list.map(it => {
+                const cls = it.change_pct >= 0 ? "up" : "down";
+                const hasDetail = analyzedCodes.has(it.code);
+                const bandCls = it.price_band === "A" ? "badge-a" : it.price_band === "B" ? "badge-b" : "badge-over";
+                return `
+                  <tr>
+                    <td class="num muted" style="font-weight:700;">#${it.rank}</td>
+                    <td>
+                      <span class="num muted" style="margin-right:5px;">${it.code}</span>
+                      <strong>${it.name}</strong>
+                    </td>
+                    <td><span class="badge badge-neutral">${it.market.replace("東証", "")}</span></td>
+                    <td><span class="badge ${bandCls} num">${it.lot_man.toFixed(1)}万</span></td>
+                    <td class="num" style="text-align:right;font-weight:600;">${fmtPrice(it.price)}</td>
+                    <td class="num ${cls}" style="text-align:right;font-weight:600;">${fmtSignedPct(it.change_pct)}</td>
+                    <td class="num" style="text-align:right;font-weight:700;color:#fff;">${fmtManKabu(it.volume)}</td>
+                    <td class="num muted" style="text-align:right;">${fmtOku(it.est_turnover_oku)}</td>
+                    <td>
+                      <div style="display:flex;gap:4px;align-items:center;">
+                        ${hasDetail
+                          ? `<button class="btn btn-primary" style="padding:2px 8px;font-size:11px;" onclick="closeModal('volume500Modal');selectStock('${it.code}');">📊 詳細チャート</button>`
+                          : `<a class="ext-link" href="https://kabutan.jp/stock/chart?code=${it.code}" target="_blank" rel="noopener">株探</a>
+                             <a class="ext-link" href="https://finance.yahoo.co.jp/quote/${it.code}.T/chart" target="_blank" rel="noopener">Yahoo</a>
+                             <button class="calc-mini-btn" onclick="copyWatchlistCsvRow('${it.code}', '${it.name.replace(/'/g, "\\'")}', '${it.price_band}')" title="watchlist.csv追加用の1行をコピー">+CSV</button>`}
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
     // ===== Events =====
     document.getElementById("btnToggleSidebar").addEventListener("click", () => {
       const ws = document.getElementById("workspace");
@@ -3129,6 +3316,7 @@
     });
     document.getElementById("btnRefresh").addEventListener("click", triggerRefresh);
     document.getElementById("btnReport").addEventListener("click", copyLatestReport);
+    document.getElementById("btnVol500").addEventListener("click", openVolume500Modal);
     document.getElementById("btnHeatmap").addEventListener("click", openHeatmapModal);
     document.getElementById("btnPlaybook").addEventListener("click", openPlaybookModal);
     document.getElementById("btnMindset").addEventListener("click", openMindsetModal);
@@ -3191,7 +3379,7 @@
       } else if (e.key === "ArrowUp" && idx > 0) {
         e.preventDefault(); selectStock(state.filtered[idx - 1].code);
       } else if (e.key === "Escape") {
-        ["guideModal", "quizModal", "mindsetModal", "heatmapModal", "playbookModal"].forEach(closeModal);
+        ["guideModal", "quizModal", "mindsetModal", "heatmapModal", "playbookModal", "volume500Modal"].forEach(closeModal);
       }
     });
 

@@ -109,6 +109,14 @@ def refresh_status() -> Dict[str, Any]:
     return _refresh_state
 
 
+@app.get("/api/volume500")
+def get_volume500() -> JSONResponse:
+    target = SNAPSHOT_DIR / "volume_top500.json"
+    if not target.exists():
+        return JSONResponse(status_code=200, content={"count": 0, "items": []})
+    return JSONResponse(content=json.loads(target.read_text(encoding="utf-8")))
+
+
 @app.get("/api/report")
 def get_report(date: Optional[str] = Query(default=None)) -> PlainTextResponse:
     if date:

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+import time
+from datetime import datetime
 from typing import Any, Dict, List
 
 import requests
@@ -8,6 +10,7 @@ from bs4 import BeautifulSoup
 
 
 RANKING_URL = "https://finance.yahoo.co.jp/stocks/ranking/tradingValueHigh"
+VOLUME_RANKING_URL = "https://finance.yahoo.co.jp/stocks/ranking/volume"
 
 
 def _clean_company_name(raw: str) -> str:
@@ -158,3 +161,97 @@ def merge_watchlist_with_tse_ranking(
         )
 
     return merged
+
+
+def _parse_signed_change(text: str) -> tuple[float, float]:
+    """例: '+164 +1.73 %' や '-16.5 -0.59 %' から (前日比円, 前日比%) を抽出する。"""
+    nums = re.findall(r"[+-]?[0-9][0-9,]*(?:\.[0-9]+)?", text or "")
+    chg = float(nums[0].replace(",", "")) if len(nums) >= 1 else 0.0
+    chg_pct = float(nums[1].replace(",", "")) if len(nums) >= 2 else 0.0
+    return chg, chg_pct
+
+
+def fetch_tse_volume_top500(pages: int = 10) -> Dict[str, Any]:
+    """
+    Yahoo!ファイナンス「東証・全市場 出来高ランキング」から上位500社（50件×10ページ）を取得する。
+    画面を重くしないよう、軽量な専用JSONとして保存する。
+    """
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
+    }
+    session = requests.Session()
+    items: List[Dict[str, Any]] = []
+    seen = set()
+    date_label = ""
+
+    for page in range(1, pages + 1):
+        try:
+            res = session.get(
+                VOLUME_RANKING_URL,
+                params={"market": "all", "term": "daily", "page": str(page)},
+                headers=headers,
+                timeout=12,
+            )
+            if res.status_code != 200:
+                continue
+        except Exception:
+            continue
+
+        soup = BeautifulSoup(res.text, "html.parser")
+        for tr in soup.select("tr"):
+            cells = tr.select("th, td")
+            if len(cells) < 5:
+                continue
+            rank_raw = cells[0].get_text(" ", strip=True)
+            if not rank_raw.isdigit():
+                continue
+            rank = int(rank_raw)
+
+            info_text = cells[1].get_text(" ", strip=True)
+            m = re.search(r"^(.+?)\s+([1-9][0-9]{2}[0-9A-Z])\s+(東証\S+)", info_text)
+            if not m:
+                continue
+            name = _clean_company_name(m.group(1))
+            code = m.group(2).upper()
+            market = m.group(3)
+            if code in seen:
+                continue
+            seen.add(code)
+
+            price_text = cells[2].get_text(" ", strip=True)
+            if not date_label:
+                dm = re.search(r"(\d{2}/\d{2})", price_text)
+                if dm:
+                    date_label = dm.group(1)
+            price = _parse_number(price_text)
+            chg, chg_pct = _parse_signed_change(cells[3].get_text(" ", strip=True))
+            volume = int(_parse_number(cells[4].get_text(" ", strip=True)))
+            lot_man = round((price * 100.0) / 10000.0, 1) if price > 0 else 0.0
+            est_turnover_oku = round((price * volume) / 1e8, 2) if price > 0 and volume > 0 else 0.0
+            band = "A" if lot_man <= 30.0 else ("B" if lot_man <= 90.0 else "OVER")
+
+            items.append(
+                {
+                    "rank": rank,
+                    "code": code,
+                    "name": name,
+                    "market": market,
+                    "is_etf": ("ETF" in market or "ETN" in market or "REIT" in market),
+                    "price": price,
+                    "change": chg,
+                    "change_pct": chg_pct,
+                    "volume": volume,
+                    "lot_man": lot_man,
+                    "price_band": band,
+                    "est_turnover_oku": est_turnover_oku,
+                }
+            )
+        if page < pages:
+            time.sleep(0.12)
+
+    return {
+        "date_label": date_label,
+        "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "count": len(items),
+        "items": items,
+    }
