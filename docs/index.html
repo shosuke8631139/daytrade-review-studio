@@ -957,6 +957,16 @@
         } catch {}
         return { count: 0, items: [] };
       },
+      async getIntraday1m(dateStr, code) {
+        const u = this.mode === "local"
+          ? `./api/intraday_1m?date=${encodeURIComponent(dateStr)}&code=${encodeURIComponent(code)}`
+          : `./data/snapshots/intraday_1m/${encodeURIComponent(dateStr)}/${encodeURIComponent(code)}.json`;
+        try {
+          const r = await fetch(u, { cache: "no-cache" });
+          if (r.ok) return r.json();
+        } catch {}
+        return { code, date: dateStr, bars: [] };
+      },
     };
 
     const LS_KEYS = {
@@ -982,7 +992,8 @@
       sectorFilter: "",
       sortBy: "turnover",
       search: "",
-      chartMode: "5m_today", // 5m_today | 5m_2d | daily
+      chartMode: "5m_today", // 1m_today | 5m_today | 5m_2d | daily
+      cache1m: {},
       subMode: loadLS(LS_KEYS.sub, "rsi"), // rsi | macd | none
       candleTheme: loadLS(LS_KEYS.candleTheme, "jp"), // jp (赤陽線) | us (緑陽線)
       rightTab: "timeline", // timeline | summary | defense | study
@@ -1338,6 +1349,7 @@
       const chgCls = st.change_pct >= 0 ? "up" : "down";
       const vwapCls = (st.vwap_diff_pct || 0) >= 0 ? "up" : "down";
       const isDaily = state.chartMode === "daily";
+      const is1m = state.chartMode === "1m_today";
       const favOn = state.favs.has(st.code);
       const rsiVal = st.rsi14 !== null && st.rsi14 !== undefined ? st.rsi14.toFixed(1) : "-";
       const rsiColor = st.rsi14 >= 70 ? "var(--up)" : st.rsi14 <= 30 ? "var(--down)" : "var(--rsi)";
@@ -1396,11 +1408,12 @@
           <div class="chart-toolbar">
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <div class="chart-tabs">
+                <button class="chart-tab ${state.chartMode === "1m_today" ? "active" : ""}" onclick="setChartMode('1m_today')">1分足（今日）</button>
                 <button class="chart-tab ${state.chartMode === "5m_today" ? "active" : ""}" onclick="setChartMode('5m_today')">5分足（今日）</button>
                 <button class="chart-tab ${state.chartMode === "5m_2d" ? "active" : ""}" onclick="setChartMode('5m_2d')">5分足（2日）</button>
                 <button class="chart-tab ${state.chartMode === "daily" ? "active" : ""}" onclick="setChartMode('daily')">日足（3ヶ月）</button>
               </div>
-              ${!isDaily ? `<button class="btn ${state.replay.active ? "btn-primary" : "btn-quiz"}" id="btnReplayToggle" onclick="toggleReplayMode()" title="右側（未来）を隠して5分ずつ進める先読み練習">⏪ ${state.replay.active ? "リプレイ中" : "リプレイ訓練"}</button>` : ""}
+              ${!isDaily ? `<button class="btn ${state.replay.active ? "btn-primary" : "btn-quiz"}" id="btnReplayToggle" onclick="toggleReplayMode()" title="右側（未来）を隠して1本ずつ進める先読み練習">⏪ ${state.replay.active ? "リプレイ中" : "リプレイ訓練"}</button>` : ""}
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <div class="chart-tabs">
@@ -1421,7 +1434,12 @@
               <button class="zoom-btn" onclick="resetPriceScaleOnly()" title="価格の縦幅を自動調整に戻す">↕ 縦幅フィット</button>
             </div>
             <div class="zoom-group">
-              ${!isDaily ? `
+              ${is1m ? `
+                <button class="zoom-btn" onclick="zoomSession('open30')" title="寄り付き30分(9:00〜9:35)の攻防にズーム">🔔 寄り30分</button>
+                <button class="zoom-btn" onclick="zoomSession('am')" title="前場(9:00〜11:30)にズーム">🌅 前場</button>
+                <button class="zoom-btn" onclick="zoomSession('pm')" title="後場(12:30〜15:30)にズーム">🌆 後場</button>
+                <button class="zoom-btn" onclick="zoomSession('recent1h')" title="直近1時間(60本)にズーム">🕒 直近1h</button>
+              ` : !isDaily ? `
                 <button class="zoom-btn" onclick="zoomSession('am')" title="前場(9:00〜11:30)にズーム">🌅 前場</button>
                 <button class="zoom-btn" onclick="zoomSession('pm')" title="後場(12:30〜15:30)にズーム">🌆 後場</button>
                 <button class="zoom-btn" onclick="zoomSession('recent')" title="直近約2時間にズーム">🕒 直近2h</button>
@@ -1439,7 +1457,7 @@
               <div class="replay-controls">
                 <button class="btn btn-ghost" onclick="replayReset()">⏮ 朝イチ</button>
                 <button class="btn btn-ghost" onclick="replayStep(-1)">◀ 戻す</button>
-                <button class="btn btn-primary" onclick="replayStep(1)">▶ 5分進める</button>
+                <button class="btn btn-primary" onclick="replayStep(1)">▶ ${is1m ? "1分" : "5分"}進める</button>
                 <button class="btn btn-quiz" id="btnReplayAuto" onclick="toggleReplayAuto()">⏩ 自動再生</button>
                 <button class="btn btn-ghost" onclick="stopReplay(true)">⏭ 終了して結果</button>
               </div>
@@ -1739,7 +1757,7 @@
       const ctx = state.chartCtx;
       if (!ctx) return;
       const ev = tl[idx];
-      const bar = ctx.dataByTime.get(ev.time);
+      const bar = findNearestBar(ctx, ev.time);
       if (bar) {
         ctx.updateOverlay(bar, `${ev.pin_text}`);
         try {
@@ -1752,11 +1770,29 @@
           }
         }
         if (state.autoZoomTimeline && isUserAction) {
-          zoomToBarTime(bar.time, 12);
+          zoomToBarTime(bar.time, state.chartMode === "1m_today" ? 20 : 12);
         }
       }
       // アクティブピンを強調再描画
       applyMarkers();
+    }
+
+    function findNearestBar(ctx, targetTime) {
+      if (!ctx) return null;
+      const exact = ctx.dataByTime.get(targetTime);
+      if (exact) return exact;
+      if (typeof targetTime !== "number" || !ctx.rawData.length) return null;
+      let best = null;
+      let bestDiff = Infinity;
+      for (const d of ctx.rawData) {
+        if (typeof d.time !== "number") continue;
+        const diff = Math.abs(d.time - targetTime);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          best = d;
+        }
+      }
+      return bestDiff <= 360 ? best : null;
     }
 
     // ===== チャート拡大・縮小・全画面・スッキリ表示 =====
@@ -1854,11 +1890,14 @@
     function zoomToBarTime(timeVal, halfWindow = 12) {
       const ctx = state.chartCtx;
       if (!ctx || !ctx.rawData.length) return;
-      const idx = ctx.rawData.findIndex(d => d.time === timeVal);
+      const bar = findNearestBar(ctx, timeVal);
+      if (!bar) return;
+      const idx = ctx.rawData.findIndex(d => d.time === bar.time);
       if (idx < 0) return;
+      const hw = state.chartMode === "1m_today" ? Math.max(halfWindow, 20) : halfWindow;
       const len = ctx.rawData.length;
-      const from = Math.max(-1, idx - halfWindow);
-      const to = Math.min(len + 3, idx + halfWindow + 1);
+      const from = Math.max(-1, idx - hw);
+      const to = Math.min(len + 3, idx + hw + 1);
       applyVisibleRange(from, to);
       resetPriceScaleOnly();
     }
@@ -1873,6 +1912,11 @@
         resetPriceScaleOnly();
         return;
       }
+      if (kind === "recent1h") {
+        applyVisibleRange(Math.max(-1, len - 60), len + 4);
+        resetPriceScaleOnly();
+        return;
+      }
       if (kind === "2w") {
         applyVisibleRange(Math.max(-1, len - 12), len + 2);
         resetPriceScaleOnly();
@@ -1883,12 +1927,13 @@
         resetPriceScaleOnly();
         return;
       }
-      if (kind === "am" || kind === "pm") {
+      if (kind === "open30" || kind === "am" || kind === "pm") {
         const lastDate = data[len - 1].date;
         const idxs = [];
         data.forEach((d, i) => {
           if (d.date !== lastDate) return;
           const hm = (d.label || "").split(" ")[1] || "";
+          if (kind === "open30" && hm >= "09:00" && hm <= "09:35") idxs.push(i);
           if (kind === "am" && hm >= "09:00" && hm <= "11:35") idxs.push(i);
           if (kind === "pm" && hm >= "12:30" && hm <= "15:35") idxs.push(i);
         });
@@ -1896,7 +1941,7 @@
           applyVisibleRange(Math.max(-1, idxs[0] - 1), Math.min(len + 3, idxs[idxs.length - 1] + 2));
           resetPriceScaleOnly();
         } else {
-          showToast(kind === "am" ? "前場データが見つかりません" : "後場データが見つかりません");
+          showToast(kind === "open30" ? "寄り付きデータが見つかりません" : kind === "am" ? "前場データが見つかりません" : "後場データが見つかりません");
         }
       }
     }
@@ -1947,6 +1992,7 @@
     }
 
     function setChartMode(mode) {
+      stopReplay(false);
       state.chartMode = mode;
       state.activeStepIdx = 0;
       syncUrlParams();
@@ -1996,10 +2042,25 @@
       if (!mainEl) return;
 
       const isDaily = state.chartMode === "daily";
+      const is1m = state.chartMode === "1m_today";
       const showSub = state.subMode !== "none";
       let rawData = [];
       if (isDaily) {
         rawData = st.daily_chart || [];
+      } else if (is1m) {
+        const snapDate = state.snapshot?.market_date || st.trade_date;
+        const cacheKey = `${snapDate}_${st.code}`;
+        if (state.cache1m[cacheKey] === undefined) {
+          mainEl.innerHTML = `<div style="display:grid;place-items:center;height:100%;color:var(--text-muted);font-size:13px;">⏱ ${st.name} の1分足データを読み込み中...</div>`;
+          DataClient.getIntraday1m(snapDate, st.code).then(res => {
+            state.cache1m[cacheKey] = Array.isArray(res?.bars) ? res.bars : [];
+            if (state.selectedCode === st.code && state.chartMode === "1m_today") {
+              buildCharts(st);
+            }
+          });
+          return;
+        }
+        rawData = state.cache1m[cacheKey] || [];
       } else {
         const all5m = st.intraday_chart || [];
         if (state.chartMode === "5m_today" && all5m.length) {
@@ -2011,7 +2072,11 @@
       }
 
       if (!rawData.length) {
-        mainEl.innerHTML = `<div style="display:grid;place-items:center;height:100%;color:var(--text-muted);">この時間足のデータが見つかりません。</div>`;
+        mainEl.innerHTML = `<div style="display:grid;place-items:center;height:100%;color:var(--text-muted);text-align:center;padding:16px;">${
+          is1m
+            ? "この日付の1分足データがありません（最新〜直近5営業日分に対応）。<br/>「5分足（今日）」タブをご利用ください。"
+            : "この時間足のデータが見つかりません。"
+        }</div>`;
         return;
       }
 
@@ -2046,8 +2111,8 @@
           timeVisible: !isDaily,
           secondsVisible: false,
           rightOffset: 4,
-          minBarSpacing: 3,
-          barSpacing: isDaily ? 9 : 11,
+          minBarSpacing: is1m ? 1.2 : 3,
+          barSpacing: is1m ? 6 : (isDaily ? 9 : 11),
         },
       });
 
@@ -2100,7 +2165,7 @@
           ...commonOpts,
           width: subEl.clientWidth,
           height: subEl.clientHeight,
-          timeScale: { borderColor: "#25344d", visible: true, timeVisible: !isDaily, secondsVisible: false, rightOffset: 4, minBarSpacing: 3, barSpacing: isDaily ? 9 : 11 },
+          timeScale: { borderColor: "#25344d", visible: true, timeVisible: !isDaily, secondsVisible: false, rightOffset: 4, minBarSpacing: is1m ? 1.2 : 3, barSpacing: is1m ? 6 : (isDaily ? 9 : 11) },
         });
         if (state.subMode === "rsi") {
           subTitle.textContent = "📊 RSI(14) — 70超:過熱 / 30以下:売られすぎ";
@@ -2242,15 +2307,19 @@
         tl = tl.filter(ev => ev.time <= cutTime);
       }
       const markers = tl
-        .filter(ev => ctx.dataByTime.has(ev.time))
-        .map((ev, idx) => ({
-          time: ev.time,
-          position: ev.position,
-          color: idx === state.activeStepIdx ? "#ffffff" : ev.color,
-          shape: ev.shape,
-          text: idx === state.activeStepIdx ? `★${ev.pin_text}` : ev.pin_text,
-          size: idx === state.activeStepIdx ? 2 : 1,
-        }));
+        .map((ev, idx) => {
+          const bar = findNearestBar(ctx, ev.time);
+          if (!bar) return null;
+          return {
+            time: bar.time,
+            position: ev.position,
+            color: idx === state.activeStepIdx ? "#ffffff" : ev.color,
+            shape: ev.shape,
+            text: idx === state.activeStepIdx ? `★${ev.pin_text}` : ev.pin_text,
+            size: idx === state.activeStepIdx ? 2 : 1,
+          };
+        })
+        .filter(Boolean);
       ctx.seriesMap.candle.setMarkers(markers);
     }
 
@@ -2823,7 +2892,7 @@
 
     function toggleReplayMode() {
       if (state.chartMode === "daily") {
-        showToast("リプレイ訓練は5分足タブで使えます！");
+        showToast("リプレイ訓練は1分足・5分足タブで使えます！");
         return;
       }
       if (state.replay.active) {
@@ -2833,13 +2902,13 @@
         if (!ctx || !ctx.rawData || ctx.rawData.length < 5) return;
         resetReplaySimData();
         state.replay.active = true;
-        state.replay.idx = Math.min(2, ctx.rawData.length - 1);
+        state.replay.idx = Math.min(state.chartMode === "1m_today" ? 5 : 2, ctx.rawData.length - 1);
         const st = getCurrentStock();
         if (st) {
           renderChartStage(st);
           renderStoryPane(st);
         }
-        showToast("⏪ リプレイ訓練開始！5分進めながら『仮想買い／売り／見送り』を練習できます。");
+        showToast(`⏪ リプレイ訓練開始！${state.chartMode === "1m_today" ? "1分" : "5分"}進めながら『仮想買い／売り／見送り』を練習できます。`);
       }
     }
 
@@ -3713,7 +3782,7 @@
 
       const params = new URLSearchParams(window.location.search);
       const urlMode = params.get("mode") || "";
-      if (["5m_today", "5m_2d", "daily"].includes(urlMode)) state.chartMode = urlMode;
+      if (["1m_today", "5m_today", "5m_2d", "daily"].includes(urlMode)) state.chartMode = urlMode;
       const urlBand = (params.get("band") || "").toUpperCase();
       if (["TSE", "MAIN", "SUB", "ALL", "A", "B", "FAV"].includes(urlBand)) {
         state.bandFilter = urlBand;

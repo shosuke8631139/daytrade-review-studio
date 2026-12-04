@@ -117,6 +117,26 @@ def get_volume500() -> JSONResponse:
     return JSONResponse(content=json.loads(target.read_text(encoding="utf-8")))
 
 
+@app.get("/api/intraday_1m")
+def get_intraday_1m(
+    code: str = Query(...),
+    date: Optional[str] = Query(default=None),
+) -> JSONResponse:
+    clean_code = "".join(ch for ch in code if ch.isalnum())
+    clean_date = "".join(ch for ch in (date or "") if ch.isdigit() or ch == "-")
+    if not clean_date:
+        latest_path = SNAPSHOT_DIR / "latest.json"
+        if latest_path.exists():
+            try:
+                clean_date = json.loads(latest_path.read_text(encoding="utf-8")).get("market_date", "")
+            except Exception:
+                clean_date = ""
+    target = SNAPSHOT_DIR / "intraday_1m" / clean_date / f"{clean_code}.json"
+    if not target.exists():
+        return JSONResponse(status_code=200, content={"code": clean_code, "date": clean_date, "bars": []})
+    return JSONResponse(content=json.loads(target.read_text(encoding="utf-8")))
+
+
 @app.get("/api/report")
 def get_report(date: Optional[str] = Query(default=None)) -> PlainTextResponse:
     if date:

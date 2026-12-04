@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 
 from src.analyzer import analyze_all_stocks
-from src.fetcher import BASE_DIR, REPORTS_DIR, SNAPSHOT_DIR, fetch_all_market_data, fetch_macro_indicators, load_watchlist
+from src.fetcher import BASE_DIR, REPORTS_DIR, SNAPSHOT_DIR, fetch_all_market_data, fetch_intraday_1m_data, fetch_macro_indicators, load_watchlist
 from src.ranking import fetch_tse_turnover_ranking, fetch_tse_volume_top500, merge_watchlist_with_tse_ranking
 from src.reporter import generate_markdown_report
 
@@ -13,7 +13,7 @@ DOCS_DIR = BASE_DIR / "docs"
 STATIC_DIR = BASE_DIR / "static"
 
 
-def sync_public_site(max_days: int = 15) -> Path:
+def sync_public_site(max_days: int = 15, max_1m_days: int = 5) -> Path:
     """GitHub Pages 等へそのまま公開できる docs/ フォルダを最新状態に同期する。"""
     docs_snap = DOCS_DIR / "data" / "snapshots"
     docs_rep = DOCS_DIR / "reports"
@@ -37,6 +37,22 @@ def sync_public_site(max_days: int = 15) -> Path:
     for old in docs_snap.glob("20*.json"):
         if old.name not in keep_names:
             old.unlink(missing_ok=True)
+
+    # 1分足オンデマンドJSON（直近 max_1m_days 営業日分）を同期
+    src_1m_root = SNAPSHOT_DIR / "intraday_1m"
+    docs_1m_root = docs_snap / "intraday_1m"
+    if src_1m_root.exists():
+        docs_1m_root.mkdir(parents=True, exist_ok=True)
+        dated_1m_dirs = sorted([d for d in src_1m_root.iterdir() if d.is_dir()], key=lambda p: p.name, reverse=True)
+        keep_1m_names = {d.name for d in dated_1m_dirs[:max_1m_days]}
+        for d in dated_1m_dirs[:max_1m_days]:
+            dst_dir = docs_1m_root / d.name
+            dst_dir.mkdir(parents=True, exist_ok=True)
+            for f in d.glob("*.json"):
+                shutil.copy2(f, dst_dir / f.name)
+        for old_dir in docs_1m_root.iterdir():
+            if old_dir.is_dir() and old_dir.name not in keep_1m_names:
+                shutil.rmtree(old_dir, ignore_errors=True)
 
     # レポートも同様に同期
     latest_rep = REPORTS_DIR / "latest_振り返りレポート.md"
@@ -64,6 +80,10 @@ def run_pipeline(progress_callback=None):
     daily_map, intraday_map, errors = fetch_all_market_data(
         watchlist, progress_callback=progress_callback
     )
+    intraday_1m_map, errors_1m = fetch_intraday_1m_data(
+        watchlist, progress_callback=progress_callback
+    )
+    errors.extend(errors_1m)
     if progress_callback:
         progress_callback(89, "日経平均・ドル円・米SOXと東証・出来高上位500社を取得中...")
     macro_map = fetch_macro_indicators()
@@ -76,7 +96,9 @@ def run_pipeline(progress_callback=None):
         )
     if progress_callback:
         progress_callback(92, "ボリンジャーバンド・RSI・MACD・相対強度(RS)と日本語解説を生成中...")
-    snapshot = analyze_all_stocks(watchlist, daily_map, intraday_map, macro_map=macro_map)
+    snapshot = analyze_all_stocks(
+        watchlist, daily_map, intraday_map, macro_map=macro_map, intraday_1m_map=intraday_1m_map
+    )
     if progress_callback:
         progress_callback(95, "Markdown振り返りレポートと公開用ファイルを出力中...")
     report_path = generate_markdown_report(snapshot)

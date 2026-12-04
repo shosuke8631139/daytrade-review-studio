@@ -12,6 +12,7 @@ CONFIG_PATH = BASE_DIR / "config" / "watchlist.csv"
 DATA_DIR = BASE_DIR / "data"
 DAILY_DIR = DATA_DIR / "daily"
 INTRADAY_DIR = DATA_DIR / "intraday"
+INTRADAY_1M_DIR = DATA_DIR / "intraday_1m"
 MACRO_DIR = DATA_DIR / "macro"
 SNAPSHOT_DIR = DATA_DIR / "snapshots"
 REPORTS_DIR = BASE_DIR / "reports"
@@ -26,7 +27,7 @@ MACRO_SPECS = [
 
 
 def ensure_directories() -> None:
-    for d in (DAILY_DIR, INTRADAY_DIR, MACRO_DIR, SNAPSHOT_DIR, REPORTS_DIR):
+    for d in (DAILY_DIR, INTRADAY_DIR, INTRADAY_1M_DIR, MACRO_DIR, SNAPSHOT_DIR, REPORTS_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
 
@@ -213,8 +214,64 @@ def fetch_all_market_data(
         except Exception as e:
             errors.append(f"5分足バッチ{b_idx + 1}取得エラー: {e}")
 
-    report(88, "データの保存が完了しました。ローソク足と解説を分析中...")
+    report(82, "5分足データの保存が完了しました。")
     return daily_map, intraday_map, errors
+
+
+def fetch_intraday_1m_data(
+    watchlist: List[Dict[str, str]],
+    progress_callback: Optional[Callable[[int, str], None]] = None,
+) -> Tuple[Dict[str, pd.DataFrame], List[str]]:
+    """
+    全銘柄の1分足（直近2日分）を無料取得し、ローカルに保存する。
+    前日終盤〜当日寄り付きの連続性を持たせることで朝イチからBB・RSI・MACDを算出できる。
+    """
+    ensure_directories()
+    tickers = [item["ticker"] for item in watchlist]
+    intraday_1m_map: Dict[str, pd.DataFrame] = {}
+    errors: List[str] = []
+
+    def report(pct: int, msg: str) -> None:
+        if progress_callback:
+            progress_callback(pct, msg)
+
+    batch_size = 20
+    total_batches = (len(tickers) + batch_size - 1) // batch_size
+    for b_idx in range(total_batches):
+        batch = tickers[b_idx * batch_size : (b_idx + 1) * batch_size]
+        pct = 82 + int(7 * (b_idx / max(total_batches, 1)))
+        report(pct, f"1分足データ取得中 ({b_idx + 1}/{total_batches}バッチ)...")
+        try:
+            dl = yf.download(
+                tickers=batch,
+                period="2d",
+                interval="1m",
+                group_by="ticker",
+                auto_adjust=False,
+                threads=True,
+                progress=False,
+            )
+            single = len(batch) == 1
+            for t in batch:
+                code = t.replace(".T", "")
+                df = _extract_ticker_df(dl, t, single=single)
+                df = _normalize_index_jst(df, is_intraday=True)
+                if df.empty:
+                    # 取得失敗時はローカルキャッシュがあればフォールバック
+                    cache_path = INTRADAY_1M_DIR / f"{code}.csv"
+                    if cache_path.exists():
+                        try:
+                            old = pd.read_csv(cache_path, index_col=0, parse_dates=True)
+                            intraday_1m_map[code] = _normalize_index_jst(old, is_intraday=True)
+                        except Exception:
+                            pass
+                    continue
+                saved = _save_and_merge_csv(df, INTRADAY_1M_DIR / f"{code}.csv", is_intraday=True)
+                intraday_1m_map[code] = saved
+        except Exception as e:
+            errors.append(f"1分足バッチ{b_idx + 1}取得エラー: {e}")
+
+    return intraday_1m_map, errors
 
 
 def fetch_macro_indicators() -> Dict[str, pd.DataFrame]:

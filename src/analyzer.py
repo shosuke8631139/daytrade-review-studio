@@ -1029,10 +1029,12 @@ def analyze_all_stocks(
     daily_map: Dict[str, pd.DataFrame],
     intraday_map: Dict[str, pd.DataFrame],
     macro_map: Optional[Dict[str, pd.DataFrame]] = None,
+    intraday_1m_map: Optional[Dict[str, pd.DataFrame]] = None,
 ) -> Dict[str, Any]:
-    """全50銘柄の指標（MA・BB・RSI・MACD・VWAP）・解説・チャートデータを一括生成する。"""
+    """全銘柄の指標（MA・BB・RSI・MACD・VWAP）・解説・チャートデータ（1分足含む）を一括生成する。"""
     results: List[Dict[str, Any]] = []
     latest_dates: List[str] = []
+    intraday_1m_exports: Dict[str, Dict[str, Any]] = {}
 
     for item in watchlist:
         code = item["code"]
@@ -1119,6 +1121,46 @@ def analyze_all_stocks(
         intraday_story = _analyze_intraday_story(today_5m, prev_c)
         intraday_timeline = _build_intraday_timeline(today_5m, prev_c)
         daily_timeline = _build_daily_timeline(df.tail(90))
+
+        # 1分足処理（当日分のみ軽量JSONとして別ファイル出力・初期ロード軽量化）
+        intraday_1m_records: List[Dict[str, Any]] = []
+        raw_1m = intraday_1m_map.get(code) if intraday_1m_map else None
+        if raw_1m is not None and not raw_1m.empty:
+            ind_1m = _calc_intraday_indicators(raw_1m)
+            if not ind_1m.empty:
+                dates_1m = sorted(ind_1m["date_str"].unique())
+                target_1m_date = trade_date if trade_date in dates_1m else dates_1m[-1]
+                sub_1m = ind_1m[ind_1m["date_str"] == target_1m_date]
+                for ts, row in sub_1m.iterrows():
+                    jst_unix = int(ts.timestamp()) + 9 * 3600
+                    intraday_1m_records.append(
+                        {
+                            "time": jst_unix,
+                            "date": row["date_str"],
+                            "label": ts.strftime("%m/%d %H:%M"),
+                            "open": _round_price(row["Open"]),
+                            "high": _round_price(row["High"]),
+                            "low": _round_price(row["Low"]),
+                            "close": _round_price(row["Close"]),
+                            "volume": int(row["Volume"]),
+                            "vwap": _round_price(row["VWAP"]),
+                            "bb_mid": _round_price(row["BB_MID"]),
+                            "bb_u1": _round_price(row["BB_U1"]),
+                            "bb_l1": _round_price(row["BB_L1"]),
+                            "bb_u2": _round_price(row["BB_U2"]),
+                            "bb_l2": _round_price(row["BB_L2"]),
+                            "rsi14": _round_num(row["RSI14"], 1),
+                            "macd": _round_num(row["MACD"], 2),
+                            "macd_signal": _round_num(row["MACD_SIGNAL"], 2),
+                            "macd_hist": _round_num(row["MACD_HIST"], 2),
+                        }
+                    )
+                if intraday_1m_records:
+                    intraday_1m_exports[code] = {
+                        "code": code,
+                        "date": target_1m_date,
+                        "bars": intraday_1m_records,
+                    }
 
         turnover_daily = ((h + l + c) / 3.0) * v
         turnover_yen = intraday_story["turnover_5m"] if intraday_story.get("available") and intraday_story.get("turnover_5m", 0) > turnover_daily * 0.5 else turnover_daily
@@ -1238,6 +1280,8 @@ def analyze_all_stocks(
                 "daily_timeline": daily_timeline,
                 "daily_chart": daily_chart_records,
                 "intraday_chart": intraday_chart_records,
+                "has_1m": bool(intraday_1m_records),
+                "intraday_1m_count": len(intraday_1m_records),
             }
         )
 
@@ -1331,6 +1375,16 @@ def analyze_all_stocks(
     payload = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"))
     date_path.write_text(payload, encoding="utf-8")
     latest_path.write_text(payload, encoding="utf-8")
+
+    # 1分足データを銘柄別ファイルとして出力（オンデマンド読込で爆速化）
+    if intraday_1m_exports:
+        dir_1m = SNAPSHOT_DIR / "intraday_1m" / market_date
+        dir_1m.mkdir(parents=True, exist_ok=True)
+        for code, obj in intraday_1m_exports.items():
+            (dir_1m / f"{code}.json").write_text(
+                json.dumps(obj, ensure_ascii=False, separators=(",", ":")),
+                encoding="utf-8",
+            )
 
     # 静的サイト（GitHub Pages等）用の日付一覧 index.json を同時出力
     dates = sorted([p.stem for p in SNAPSHOT_DIR.glob("20*.json")], reverse=True)
