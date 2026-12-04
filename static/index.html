@@ -642,7 +642,7 @@
       <button class="btn btn-heatmap" id="btnHeatmap">🗺️ ヒートマップ</button>
       <button class="btn btn-playbook" id="btnPlaybook">📚 図鑑<span id="pbCountBadge" class="num"></span></button>
       <button class="btn btn-mindset" id="btnMindset">🧭 心得</button>
-      <button class="btn btn-quiz" id="btnQuiz">🎯 クイズ</button>
+      <button class="btn btn-quiz" id="btnQuiz">🎯 即断3本勝負</button>
       <button class="btn btn-ghost" id="btnGuide">📖 ガイド</button>
       <button class="btn btn-ghost" id="btnReport">📄</button>
       <span class="pill pill-auto" id="staticBadge" style="display:none;">🔄 毎日自動更新</span>
@@ -745,11 +745,11 @@
     </div>
   </div>
 
-  <!-- 🎯 今日のミニ読解クイズモーダル -->
+  <!-- 🎯 ブラインド実戦チャート即断3本勝負モーダル -->
   <div class="modal-backdrop" id="quizModal">
-    <div class="modal-box" style="max-width:600px;">
+    <div class="modal-box" style="max-width:840px;">
       <div class="modal-head">
-        <h2>🎯 今日のチャート読解ミニクイズ</h2>
+        <h2>🎯 銘柄名ブラインド・実戦チャート即断3本勝負</h2>
         <button class="btn btn-ghost" onclick="closeModal('quizModal')">✕ 閉じる</button>
       </div>
       <div class="modal-body" id="quizModalBody"></div>
@@ -866,7 +866,7 @@
       candleTheme: loadLS(LS_KEYS.candleTheme, "jp"), // jp (赤陽線) | us (緑陽線)
       rightTab: "timeline", // timeline | summary | defense | study
       activeStepIdx: 0,
-      replay: { active: false, idx: 0, timer: null },
+      replay: { active: false, idx: 0, timer: null, pos: null, trades: [], passes: 0, entryLine: null },
       defense: { entry: "", stop: "", target: "", clickStep: null },
       hmFilter: "ALL",
       pbOwnerTab: "mine",
@@ -1268,15 +1268,18 @@
             </div>
           </div>
 
-          <div class="replay-bar ${state.replay.active ? "on" : ""}" id="replayBar">
-            <div class="replay-controls">
-              <button class="btn btn-ghost" onclick="replayReset()">⏮ 朝イチ</button>
-              <button class="btn btn-ghost" onclick="replayStep(-1)">◀ 戻す</button>
-              <button class="btn btn-primary" onclick="replayStep(1)">▶ 5分進める</button>
-              <button class="btn btn-quiz" id="btnReplayAuto" onclick="toggleReplayAuto()">⏩ 自動再生</button>
-              <button class="btn btn-ghost" onclick="stopReplay(true)">⏭ 引けまで表示</button>
+          <div class="replay-bar ${state.replay.active ? "on" : ""}" id="replayBar" style="flex-direction:column;align-items:stretch;gap:6px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+              <div class="replay-controls">
+                <button class="btn btn-ghost" onclick="replayReset()">⏮ 朝イチ</button>
+                <button class="btn btn-ghost" onclick="replayStep(-1)">◀ 戻す</button>
+                <button class="btn btn-primary" onclick="replayStep(1)">▶ 5分進める</button>
+                <button class="btn btn-quiz" id="btnReplayAuto" onclick="toggleReplayAuto()">⏩ 自動再生</button>
+                <button class="btn btn-ghost" onclick="stopReplay(true)">⏭ 終了して結果</button>
+              </div>
+              <span id="replayStatusText" class="num" style="font-size:12px;font-weight:700;color:#e9d5ff;"></span>
             </div>
-            <span id="replayStatusText" class="num" style="font-size:12px;font-weight:700;color:#e9d5ff;"></span>
+            <div id="replayTradeRow" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding-top:5px;border-top:1px dashed rgba(168,85,247,0.35);"></div>
           </div>
 
           <div class="ind-bar">
@@ -1984,61 +1987,321 @@
       if (focusKey) setTimeout(() => document.getElementById(`guide_${focusKey}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
     }
 
-    function openQuizModal() {
-      if (!state.snapshot?.stocks.length) return;
-      const stocks = state.snapshot.stocks;
-      let target = stocks.find(s => s.signals.some(x => x.name.includes("長い上ヒゲ")) && s.vol_ratio >= 1.3) || stocks[0];
-      const isUpper = target.signals.some(x => x.name.includes("長い上ヒゲ"));
-      const question = isUpper
-        ? `本日（${target.trade_date}）、売買代金${target.turnover_rank}位の「${target.code} ${target.name}」は、出来高が普段の${target.vol_ratio.toFixed(1)}倍に膨らみつつ「長い上ヒゲ（値幅 ${target.range_pct.toFixed(1)}%）」で引けました。もっとも注意したい見方はどれ？`
-        : `本日、売買代金1位の「${target.code} ${target.name}」のVWAPは ${fmtPrice(target.vwap)} でした。終値がVWAPより下にあるとき、参加者の心理として起きやすいのは？`;
-      const options = isUpper
-        ? [
-            "A. 出来高が多いので上ヒゲの長さは気にしなくて大丈夫",
-            "B. 高値で飛びついた買いに、大口が利益確定の売りをぶつけた（高値掴み警戒）",
-            "C. 売りがまったく出ていない無風状態だった",
-          ]
-        : [
-            "A. 今日買った人の多くが含み損になりやすく、少し戻ると逃げ売り（戻り売り）が出やすい",
-            "B. 今日買った全員が大きな利益を抱えている状態",
-            "C. VWAPは心理にまったく関係しない",
-          ];
-      const ansIdx = isUpper ? 1 : 0;
-      const explain = isUpper
-        ? "正解は B！出来高急増＋長い上ヒゲは、高値に飛びついた個人へ大口が利確をぶつけた典型パターンです。右の①〜⑤実況で「高値天井」の足を見てみましょう！"
-        : "正解は A！VWAPは当日の平均コストなので、下回ると含み損の戻り売りが出やすくなります。";
+    // ===== 🎯 銘柄名ブラインド・実戦チャート即断3本勝負 =====
+    const drillState = {
+      questions: [],
+      qIdx: 0,
+      answers: [],
+      chart: null,
+      series: null,
+      animTimer: null,
+      clockTimer: null,
+      elapsedSec: 0,
+    };
 
-      window._qExplain = explain;
-      window._qTarget = target;
-      document.getElementById("quizModalBody").innerHTML = `
-        <div style="font-size:13.5px;font-weight:600;line-height:1.7;">${question}</div>
-        <div style="display:flex;flex-direction:column;gap:8px;" id="quizOpts">
-          ${options.map((op, i) => `<button class="quiz-opt" onclick="answerQuiz(${i}, ${ansIdx}, '${target.code}')">${op}</button>`).join("")}
-        </div>
-        <div id="quizResult" style="display:none;padding:11px 13px;border-radius:9px;background:var(--bg-card);border:1px solid var(--border);font-size:13px;line-height:1.7;"></div>
-      `;
-      document.getElementById("quizModal").classList.add("open");
+    function cleanupDrillChart() {
+      if (drillState.animTimer) { clearInterval(drillState.animTimer); drillState.animTimer = null; }
+      if (drillState.clockTimer) { clearInterval(drillState.clockTimer); drillState.clockTimer = null; }
+      if (drillState.chart) { try { drillState.chart.remove(); } catch {} drillState.chart = null; }
+      drillState.series = null;
     }
 
-    function answerQuiz(picked, correct, code) {
-      document.querySelectorAll("#quizOpts .quiz-opt").forEach((b, idx) => {
+    function buildBlindDrillQuestions() {
+      const stocks = state.snapshot?.stocks || [];
+      const pool = [];
+      for (const st of stocks) {
+        const all5m = st.intraday_chart || [];
+        const dayBars = all5m.filter(d => d.date === st.trade_date);
+        if (dayBars.length < 28) continue;
+
+        // 転換点（2番目〜最後の手前）または中盤の勝負足を1つ選出
+        const tl = (st.intraday_timeline || []).filter(ev => {
+          const idx = dayBars.findIndex(b => b.time === ev.time);
+          return idx >= 6 && idx <= dayBars.length - 12;
+        });
+        let cutIdx = -1;
+        let evObj = null;
+        if (tl.length > 0) {
+          evObj = tl[Math.floor(Math.random() * tl.length)];
+          cutIdx = dayBars.findIndex(b => b.time === evObj.time);
+        } else {
+          cutIdx = Math.floor(dayBars.length * (0.35 + Math.random() * 0.25));
+        }
+        if (cutIdx < 6 || cutIdx > dayBars.length - 11) continue;
+
+        const curBar = dayBars[cutIdx];
+        const futureBars = dayBars.slice(cutIdx + 1, Math.min(cutIdx + 13, dayBars.length));
+        if (futureBars.length < 6) continue;
+        const endBar = futureBars[futureBars.length - 1];
+        const afterPct = ((endBar.close - curBar.close) / Math.max(curBar.close, 1)) * 100;
+        const maxHigh = Math.max(...futureBars.map(b => b.high));
+        const minLow = Math.min(...futureBars.map(b => b.low));
+        const upMove = ((maxHigh - curBar.close) / Math.max(curBar.close, 1)) * 100;
+        const dnMove = ((curBar.close - minLow) / Math.max(curBar.close, 1)) * 100;
+
+        // 正解カテゴリ自動判定（0:買い優勢 / 1:見送り・レンジ / 2:売り・失速警戒）
+        let correctIdx = 1;
+        if (afterPct >= 0.9 || (afterPct >= 0.55 && upMove >= 1.4 && dnMove < 0.8)) {
+          correctIdx = 0;
+        } else if (afterPct <= -0.9 || (afterPct <= -0.55 && dnMove >= 1.4 && upMove < 0.8)) {
+          correctIdx = 2;
+        } else {
+          correctIdx = 1;
+        }
+
+        pool.push({
+          stock: st,
+          dayBars,
+          cutIdx,
+          futureEndIdx: Math.min(cutIdx + 12, dayBars.length - 1),
+          curBar,
+          afterPct: Math.round(afterPct * 100) / 100,
+          correctIdx,
+          evObj,
+        });
+      }
+
+      // シャッフルして0/1/2が偏らないように3問抽出
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      const picked = [];
+      for (const want of [0, 2, 1]) {
+        const found = pool.find(p => p.correctIdx === want && !picked.some(x => x.stock.code === p.stock.code));
+        if (found) picked.push(found);
+      }
+      for (const p of pool) {
+        if (picked.length >= 3) break;
+        if (!picked.some(x => x.stock.code === p.stock.code)) picked.push(p);
+      }
+      return picked.slice(0, 3);
+    }
+
+    function openQuizModal() {
+      if (!state.snapshot?.stocks.length) return showToast("データが読み込まれてから開いてください。");
+      cleanupDrillChart();
+      const qs = buildBlindDrillQuestions();
+      if (!qs.length) return showToast("5分足データが不足しているため即断ドリルを作成できません。");
+      drillState.questions = qs;
+      drillState.qIdx = 0;
+      drillState.answers = [];
+      document.getElementById("quizModal").classList.add("open");
+      renderDrillQuestion();
+    }
+
+    function renderDrillQuestion() {
+      cleanupDrillChart();
+      const q = drillState.questions[drillState.qIdx];
+      const body = document.getElementById("quizModalBody");
+      const cur = q.curBar;
+      const vwapPos = cur.vwap ? (cur.close >= cur.vwap ? "VWAPより上（買い手やや安心）" : "VWAPより下（戻り売り警戒）") : "-";
+      const candleHint = q.evObj ? q.evObj.candle_badge : (cur.close >= cur.open ? "陽線" : "陰線");
+      const timeStr = (cur.label || "").split(" ")[1] || cur.label;
+
+      body.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:7px;">
+            <span class="badge badge-a num">第 ${drillState.qIdx + 1} / ${drillState.questions.length} 問</span>
+            <strong style="font-size:14.5px;">❓ ブラインド銘柄（銘柄名・未来は非表示）</strong>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
+            <span class="badge badge-neutral">現在時刻 ${timeStr}</span>
+            <span class="badge badge-neutral">${candleHint}</span>
+            <span class="pill num" id="drillTimerPill">⏱ 0秒</span>
+          </div>
+        </div>
+
+        <div style="background:#111a2a;border:1px solid var(--border);border-radius:10px;padding:8px;">
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-muted);margin-bottom:5px;flex-wrap:wrap;gap:6px;">
+            <span>現在値: <strong class="num" style="color:#fff;">${fmtPrice(cur.close)}</strong> ｜ <span style="color:var(--vwap)">VWAP ${fmtPrice(cur.vwap)}</span>（${vwapPos}）</span>
+            <span>※水色破線＝ボリンジャーバンド±2σ / 橙線＝VWAP</span>
+          </div>
+          <div id="drillChartBox" style="width:100%;height:265px;"></div>
+        </div>
+
+        <div style="font-size:13px;font-weight:700;">
+          👆 このローソク足・出来高・VWAPの形だけを見て、ここから先（約50分間）はどう読む？（直感でOK！）
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;" id="drillOpts">
+          <button class="quiz-opt" style="text-align:center;" onclick="answerBlindDrill(0)">
+            <div style="font-size:15px;font-weight:700;margin-bottom:2px;">📈 買い優勢</div>
+            <div class="muted" style="font-size:11px;">押し目反発・上抜け継続</div>
+          </button>
+          <button class="quiz-opt" style="text-align:center;" onclick="answerBlindDrill(1)">
+            <div style="font-size:15px;font-weight:700;margin-bottom:2px;">🛡️ 見送り正解</div>
+            <div class="muted" style="font-size:11px;">方向感なし・レンジ様子見</div>
+          </button>
+          <button class="quiz-opt" style="text-align:center;" onclick="answerBlindDrill(2)">
+            <div style="font-size:15px;font-weight:700;margin-bottom:2px;">⚠️ 売り・失速警戒</div>
+            <div class="muted" style="font-size:11px;">高値トラップ・VWAP割れ</div>
+          </button>
+        </div>
+
+        <div id="drillRevealBox" style="display:none;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;"></div>
+      `;
+
+      // ミニチャート描画（未来は Whitespace 埋め！）
+      setTimeout(() => {
+        const el = document.getElementById("drillChartBox");
+        if (!el) return;
+        const col = getCandleColors();
+        const chart = LightweightCharts.createChart(el, {
+          width: el.clientWidth,
+          height: el.clientHeight,
+          layout: { background: { type: "solid", color: "#111a2a" }, textColor: "#a8b8d0" },
+          grid: { vertLines: { color: "rgba(37,52,77,0.45)" }, horzLines: { color: "rgba(37,52,77,0.45)" } },
+          rightPriceScale: { borderColor: "#25344d" },
+          timeScale: { borderColor: "#25344d", timeVisible: true, secondsVisible: false },
+          handleScroll: { vertTouchDrag: false },
+        });
+        const sliceEnd = q.futureEndIdx;
+        const bars = q.dayBars.slice(0, sliceEnd + 1);
+        const cS = chart.addCandlestickSeries({ upColor: col.up, downColor: col.down, borderUpColor: col.up, borderDownColor: col.down, wickUpColor: col.up, wickDownColor: col.down });
+        const vS = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "" });
+        vS.priceScale().applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
+        const vwapS = chart.addLineSeries({ color: "#fb923c", lineWidth: 2, priceLineVisible: false });
+        const u2S = chart.addLineSeries({ color: "rgba(34,211,238,0.65)", lineWidth: 1.2, lineStyle: LightweightCharts.LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false });
+        const l2S = chart.addLineSeries({ color: "rgba(34,211,238,0.65)", lineWidth: 1.2, lineStyle: LightweightCharts.LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false });
+
+        const paintUpTo = (limitIdx) => {
+          cS.setData(bars.map((d, i) => i <= limitIdx ? { time: d.time, open: d.open, high: d.high, low: d.low, close: d.close } : { time: d.time }));
+          vS.setData(bars.map((d, i) => i <= limitIdx ? { time: d.time, value: d.volume, color: d.close >= d.open ? col.upSoft : col.downSoft } : { time: d.time }));
+          vwapS.setData(bars.map((d, i) => (i <= limitIdx && d.vwap) ? { time: d.time, value: d.vwap } : { time: d.time }));
+          u2S.setData(bars.map((d, i) => (i <= limitIdx && d.bb_u2) ? { time: d.time, value: d.bb_u2 } : { time: d.time }));
+          l2S.setData(bars.map((d, i) => (i <= limitIdx && d.bb_l2) ? { time: d.time, value: d.bb_l2 } : { time: d.time }));
+        };
+
+        paintUpTo(q.cutIdx);
+        cS.setMarkers([{ time: q.curBar.time, position: "aboveBar", color: "#facc15", shape: "arrowDown", text: "いまココ！", size: 2 }]);
+        chart.timeScale().fitContent();
+
+        drillState.chart = chart;
+        drillState.series = { paintUpTo, totalBars: bars.length };
+      }, 30);
+
+      drillState.elapsedSec = 0;
+      drillState.clockTimer = setInterval(() => {
+        drillState.elapsedSec += 1;
+        const p = document.getElementById("drillTimerPill");
+        if (p) p.textContent = `⏱ ${drillState.elapsedSec}秒`;
+      }, 1000);
+    }
+
+    function answerBlindDrill(picked) {
+      if (drillState.clockTimer) { clearInterval(drillState.clockTimer); drillState.clockTimer = null; }
+      const q = drillState.questions[drillState.qIdx];
+      const ok = picked === q.correctIdx;
+      drillState.answers.push({ picked, correct: q.correctIdx, ok, q });
+
+      document.querySelectorAll("#drillOpts .quiz-opt").forEach((b, idx) => {
         b.disabled = true;
-        if (idx === correct) b.classList.add("correct");
+        if (idx === q.correctIdx) b.classList.add("correct");
         else if (idx === picked) b.classList.add("wrong");
       });
-      const ok = picked === correct;
-      const res = document.getElementById("quizResult");
-      res.style.display = "block";
-      res.innerHTML = `
-        <div style="font-weight:700;margin-bottom:5px;color:${ok ? "#34d399" : "#fbbf24"};">${ok ? "🎉 大正解！" : "💡 いい復習ポイント！"}</div>
-        <div>${window._qExplain}</div>
-        <div style="margin-top:9px;display:flex;gap:7px;flex-wrap:wrap;">
-          <button class="btn btn-primary" onclick="closeModal('quizModal');selectStock('${code}');">📊 この銘柄の①〜⑤実況を見る</button>
+
+      // 未来のローソク足をアニメーションでニョキニョキ展開！
+      if (drillState.series) {
+        let cur = q.cutIdx;
+        const end = drillState.series.totalBars - 1;
+        drillState.animTimer = setInterval(() => {
+          cur += 1;
+          if (cur > end) {
+            clearInterval(drillState.animTimer);
+            drillState.animTimer = null;
+            return;
+          }
+          drillState.series.paintUpTo(cur);
+        }, 90);
+      }
+
+      const labels = ["📈 買い優勢（上昇）", "🛡️ 見送り正解（レンジ）", "⚠️ 売り・失速警戒（下落）"];
+      const st = q.stock;
+      const storyTxt = q.evObj ? mdBoldToHtml(q.evObj.story) : mdBoldToHtml(st.commentary.tug_of_war);
+      const isLast = drillState.qIdx >= drillState.questions.length - 1;
+
+      const box = document.getElementById("drillRevealBox");
+      box.style.display = "block";
+      box.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <strong style="font-size:15px;color:${ok ? "#34d399" : "#fbbf24"};">
+            ${ok ? "🎉 ナイス即断！大正解！" : `💡 正解は「${labels[q.correctIdx]}」でした`}
+          </strong>
+          <span class="badge badge-a num">その後50分の変化：${fmtSignedPct(q.afterPct)}</span>
+        </div>
+        <div style="font-size:13.5px;margin-bottom:6px;">
+          正体は <strong>${st.code} ${st.name}</strong>（${st.sector} / 売買代金 ${fmtOku(st.turnover_oku)}）でした！
+        </div>
+        <div style="font-size:12.5px;color:#dbe6f5;line-height:1.68;background:var(--bg-elev);padding:8px 10px;border-radius:8px;">
+          ${storyTxt}
+        </div>
+        <div style="margin-top:10px;display:flex;justify-content:flex-end;gap:8px;">
+          <button class="btn btn-primary" onclick="${isLast ? "renderDrillSummary()" : "drillState.qIdx++;renderDrillQuestion();"}">
+            ${isLast ? "🏆 3本勝負の結果を見る ▶" : "次の銘柄（第" + (drillState.qIdx + 2) + "問）へ ▶"}
+          </button>
         </div>
       `;
     }
 
-    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+    function renderDrillSummary() {
+      cleanupDrillChart();
+      const score = drillState.answers.filter(a => a.ok).length;
+      const total = drillState.answers.length;
+      const histKey = "dtstudio_drill_stats_v1";
+      const stats = loadLS(histKey, { played: 0, correct: 0 });
+      stats.played += total;
+      stats.correct += score;
+      saveLS(histKey, stats);
+      const acc = stats.played > 0 ? Math.round((stats.correct / stats.played) * 100) : 0;
+
+      const comment = score === 3
+        ? "🏆 パーフェクト！銘柄名なしでもローソク足とVWAPの心理がくっきり見えています！"
+        : score === 2
+        ? "✨ 素晴らしい判断力です！間違えた1問の本チャートを『⏪ リプレイ訓練』で復習するとさらに伸びます。"
+        : "💡 いい筋トレになりました！Qullamaggieも『何千枚も見て初めて目が育つ』と言っています。もう1セット回してみましょう！";
+
+      const labels = ["📈買い", "🛡️見送り", "⚠️警戒"];
+      const body = document.getElementById("quizModalBody");
+      body.innerHTML = `
+        <div style="text-align:center;padding:16px;background:linear-gradient(135deg,rgba(168,85,247,0.16),rgba(56,189,248,0.14));border:1px solid rgba(168,85,247,0.4);border-radius:12px;">
+          <div style="font-size:12px;color:#e9d5ff;font-weight:700;">ブラインド実戦チャート即断3本勝負</div>
+          <div style="font-size:28px;font-weight:700;margin:4px 0;" class="num">${score} / ${total} 問 正解！</div>
+          <div style="font-size:13px;color:#dbe6f5;">${comment}</div>
+          <div style="margin-top:8px;"><span class="pill">通算トレーニング正答率 <strong class="num">${acc}%</strong>（${stats.correct}/${stats.played}問）</span></div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:7px;">
+          ${drillState.answers.map((a, i) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:var(--bg-card);border:1px solid var(--border);border-radius:9px;padding:9px 11px;">
+              <div>
+                <span style="font-weight:700;color:${a.ok ? "#34d399" : "#fbbf24"};">${a.ok ? "⭕" : "❌"} 第${i + 1}問：${a.q.stock.code} ${a.q.stock.name}</span>
+                <div class="muted" style="font-size:11.5px;">あなた: ${labels[a.picked]} ／ 正解: ${labels[a.correct]}（その後 ${fmtSignedPct(a.q.afterPct)}）</div>
+              </div>
+              <button class="btn btn-ghost" onclick="closeModal('quizModal');selectStock('${a.q.stock.code}');">📊 チャートで復習</button>
+            </div>
+          `).join("")}
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+          <button class="btn btn-primary" onclick="openQuizModal()">🔄 別の3銘柄でもう1回挑戦！</button>
+          <button class="btn btn-share" onclick="shareDrillScore(${score}, ${total})">🔗 結果を仲間にシェア</button>
+        </div>
+      `;
+    }
+
+    async function shareDrillScore(score, total) {
+      const names = drillState.answers.map(a => `${a.ok ? "⭕" : "❌"}${a.q.stock.name}`).join(" / ");
+      const url = `${window.location.origin}${window.location.pathname}`;
+      const txt = `【実戦チャート即断3本勝負🎯】\n銘柄名を隠した5分足テストで ${score}/${total} 問正解！\n(${names})\nみんなも先入観ゼロで挑戦してみて👇\n${url}`;
+      await navigator.clipboard.writeText(txt);
+      showToast("3本勝負のシェア文をコピーしました！");
+    }
+
+    function closeModal(id) {
+      if (id === "quizModal") cleanupDrillChart();
+      document.getElementById(id).classList.remove("open");
+    }
 
     // ===== 🧭 世界のトップトレーダーに学ぶ「7つの本質的な心得」 =====
     function openMindsetModal() {
@@ -2193,7 +2456,17 @@
       }
     }
 
-    // ===== ⏪ 5分足バー・リプレイ練習モード =====
+    // ===== ⏪ 5分足バー・リプレイ練習モード ＆ 仮想売買シミュレーション =====
+    function resetReplaySimData() {
+      if (state.replay.entryLine && state.chartCtx) {
+        try { state.chartCtx.seriesMap.candle.removePriceLine(state.replay.entryLine); } catch {}
+      }
+      state.replay.pos = null;
+      state.replay.trades = [];
+      state.replay.passes = 0;
+      state.replay.entryLine = null;
+    }
+
     function toggleReplayMode() {
       if (state.chartMode === "daily") {
         showToast("リプレイ訓練は5分足タブで使えます！");
@@ -2204,6 +2477,7 @@
       } else {
         const ctx = state.chartCtx;
         if (!ctx || !ctx.rawData || ctx.rawData.length < 5) return;
+        resetReplaySimData();
         state.replay.active = true;
         state.replay.idx = Math.min(2, ctx.rawData.length - 1);
         const st = getCurrentStock();
@@ -2211,7 +2485,7 @@
           renderChartStage(st);
           renderStoryPane(st);
         }
-        showToast("⏪ リプレイ訓練を開始！右の未来が隠れました。『▶ 5分進める』か → キーで進められます。");
+        showToast("⏪ リプレイ訓練開始！5分進めながら『仮想買い／売り／見送り』を練習できます。");
       }
     }
 
@@ -2221,20 +2495,223 @@
         state.replay.timer = null;
       }
       const wasActive = state.replay.active;
+      const hadActivity = wasActive && (state.replay.trades.length > 0 || state.replay.pos !== null || state.replay.passes > 0);
+      // 保有中ポジションがあれば現在足（または大引け）で強制決済して成績化
+      if (wasActive && state.replay.pos && state.chartCtx?.rawData?.length) {
+        const bar = state.chartCtx.rawData[Math.min(state.replay.idx, state.chartCtx.rawData.length - 1)];
+        replayClosePosition(bar, true);
+      }
+      const snapshotTrades = [...state.replay.trades];
+      const snapshotPasses = state.replay.passes;
+      const targetStock = getCurrentStock();
+
       state.replay.active = false;
+      resetReplaySimData();
       if (rerender && wasActive) {
-        const st = getCurrentStock();
-        if (st) {
-          renderChartStage(st);
-          renderStoryPane(st);
+        if (targetStock) {
+          renderChartStage(targetStock);
+          renderStoryPane(targetStock);
+        }
+        if (hadActivity && targetStock) {
+          openReplayResultModal(targetStock, snapshotTrades, snapshotPasses);
         }
       }
     }
 
     function replayReset() {
       if (!state.replay.active) return;
+      resetReplaySimData();
       state.replay.idx = 0;
       applyReplayFrame();
+      if (state.rightTab === "timeline") renderStoryPane(getCurrentStock());
+    }
+
+    function replayOpenPosition(side) {
+      const ctx = state.chartCtx;
+      if (!state.replay.active || !ctx?.rawData?.length) return;
+      if (state.replay.pos) return showToast("先に現在の建玉を決済してください。");
+      const bar = ctx.rawData[state.replay.idx];
+      state.replay.pos = {
+        side,
+        entryPrice: bar.close,
+        entryTime: bar.time,
+        entryLabel: (bar.label || "").split(" ")[1] || bar.label,
+      };
+      syncReplayEntryLine();
+      renderReplayTradeRow();
+      showToast(`${side === "long" ? "📈 仮想買い" : "📉 仮想売り"} 100株（@${fmtPrice(bar.close)}）でエントリーしました`);
+    }
+
+    function replayClosePosition(customBar = null, silent = false) {
+      const ctx = state.chartCtx;
+      if (!state.replay.pos || !ctx?.rawData?.length) return;
+      const bar = customBar || ctx.rawData[state.replay.idx];
+      const p = state.replay.pos;
+      const diff = p.side === "long" ? (bar.close - p.entryPrice) : (p.entryPrice - bar.close);
+      const pnl100 = Math.round(diff * 100);
+      const pnlPct = (diff / Math.max(p.entryPrice, 1)) * 100;
+      state.replay.trades.push({
+        side: p.side,
+        entryPrice: p.entryPrice,
+        exitPrice: bar.close,
+        entryLabel: p.entryLabel,
+        exitLabel: (bar.label || "").split(" ")[1] || bar.label,
+        pnl100,
+        pnlPct: Math.round(pnlPct * 100) / 100,
+      });
+      state.replay.pos = null;
+      syncReplayEntryLine();
+      renderReplayTradeRow();
+      if (!silent) {
+        showToast(`💰 決済完了：${pnl100 >= 0 ? "+" : ""}${pnl100.toLocaleString("ja-JP")}円（${fmtSignedPct(pnlPct)}）`);
+      }
+    }
+
+    function replayRecordPass() {
+      state.replay.passes += 1;
+      renderReplayTradeRow();
+      showToast(`🛡️ 見送り判断を記録しました（計${state.replay.passes}回・手を出さないのも一流の技！）`);
+      replayStep(1);
+    }
+
+    function syncReplayEntryLine() {
+      const ctx = state.chartCtx;
+      if (!ctx) return;
+      if (state.replay.entryLine) {
+        try { ctx.seriesMap.candle.removePriceLine(state.replay.entryLine); } catch {}
+        state.replay.entryLine = null;
+      }
+      if (state.replay.pos) {
+        const p = state.replay.pos;
+        state.replay.entryLine = ctx.seriesMap.candle.createPriceLine({
+          price: p.entryPrice,
+          color: p.side === "long" ? "#38bdf8" : "#f59e0b",
+          lineWidth: 1.8,
+          lineStyle: LightweightCharts.LineStyle.Solid,
+          axisLabelVisible: true,
+          title: p.side === "long" ? "仮想買" : "仮想売",
+        });
+      }
+    }
+
+    function renderReplayTradeRow() {
+      const row = document.getElementById("replayTradeRow");
+      const ctx = state.chartCtx;
+      if (!row || !ctx?.rawData?.length) return;
+      const bar = ctx.rawData[Math.min(state.replay.idx, ctx.rawData.length - 1)];
+      const realized = state.replay.trades.reduce((sum, t) => sum + t.pnl100, 0);
+      const realColor = realized > 0 ? "#34d399" : realized < 0 ? "#f43f5e" : "#cbd5e1";
+
+      if (state.replay.pos) {
+        const p = state.replay.pos;
+        const diff = p.side === "long" ? (bar.close - p.entryPrice) : (p.entryPrice - bar.close);
+        const uPnl = Math.round(diff * 100);
+        const uPct = (diff / Math.max(p.entryPrice, 1)) * 100;
+        const uCol = uPnl >= 0 ? "#34d399" : "#f43f5e";
+        row.innerHTML = `
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="badge ${p.side === "long" ? "badge-bull" : "badge-caution"}">
+              ${p.side === "long" ? "📈 仮想買い保有" : "📉 仮想売り保有"} @${fmtPrice(p.entryPrice)}
+            </span>
+            <span class="num" style="font-size:13px;font-weight:700;color:${uCol};">
+              含み ${uPnl >= 0 ? "+" : ""}${uPnl.toLocaleString("ja-JP")}円 (${fmtSignedPct(uPct)})
+            </span>
+            <button class="btn btn-share" onclick="replayClosePosition()">💰 ここで決済 (100株)</button>
+          </div>
+          <div class="num muted" style="font-size:11.5px;">
+            確定: <strong style="color:${realColor};">${realized >= 0 ? "+" : ""}${realized.toLocaleString("ja-JP")}円</strong>（${state.replay.trades.length}戦 / 見送り${state.replay.passes}）
+          </div>
+        `;
+      } else {
+        row.innerHTML = `
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+            <button class="btn btn-primary" style="background:linear-gradient(135deg,#e11d48,#f43f5e);" onclick="replayOpenPosition('long')">📈 仮想買い (100株)</button>
+            <button class="btn btn-primary" style="background:linear-gradient(135deg,#2563eb,#3b82f6);" onclick="replayOpenPosition('short')">📉 仮想売り (100株)</button>
+            <button class="btn btn-ghost" onclick="replayRecordPass()">🛡️ 見送りして次へ</button>
+          </div>
+          <div class="num muted" style="font-size:11.5px;">
+            確定損益: <strong style="color:${realColor};">${realized >= 0 ? "+" : ""}${realized.toLocaleString("ja-JP")}円</strong>（${state.replay.trades.length}戦 / 見送り${state.replay.passes}）
+          </div>
+        `;
+      }
+    }
+
+    function openReplayResultModal(st, trades, passes) {
+      cleanupDrillChart();
+      const totalPnl = trades.reduce((s, t) => s + t.pnl100, 0);
+      const wins = trades.filter(t => t.pnl100 > 0);
+      const losses = trades.filter(t => t.pnl100 < 0);
+      const avgWin = wins.length ? Math.round(wins.reduce((s, t) => s + t.pnl100, 0) / wins.length) : 0;
+      const avgLoss = losses.length ? Math.round(Math.abs(losses.reduce((s, t) => s + t.pnl100, 0) / losses.length)) : 0;
+      const rr = avgLoss > 0 ? (avgWin / avgLoss).toFixed(2) : (wins.length ? "∞" : "-");
+      const winRate = trades.length ? Math.round((wins.length / trades.length) * 100) : 0;
+
+      // プロ式プロセス講評
+      let advice = "";
+      if (trades.length === 0 && passes > 0) {
+        advice = "🛡️ 無理に手を出さず『見送り』を貫きました！Lance Breitstein流の『Sitting on Hands（待つ技術）』が実践できています。";
+      } else if (avgLoss > 0 && avgWin >= avgLoss * 1.5) {
+        advice = "🏆 素晴らしい非対称トレード！『損を小さく抑えて勝ちを伸ばす』Mark Minervini・Qullamaggie流の王道バランスです。";
+      } else if (losses.length > 0 && avgLoss > avgWin && trades.length >= 2) {
+        advice = "💡 1回あたりの損切り幅が平均利益よりやや大きめでした。次はエントリー前に『VWAP割れや直近安値で即撤退』を先に決めておくと成績が劇的に安定します！";
+      } else if (totalPnl > 0) {
+        advice = "✨ ナイス仮想トレード！結果のプラスだけでなく『どのローソク足・VWAPを見て入ったか』をPlayBookメモに残すと再現性が高まります。";
+      } else {
+        advice = "📖 いい実戦データになりました！負けた箇所の5分足を右の『①〜⑤実況』と見比べて、『なぜそこで逆に動いたのか（誰が捕まったか）』を確認しましょう。";
+      }
+
+      const summaryLine = `【リプレイ仮想訓練】${trades.length}戦(${wins.length}勝${losses.length}敗) 合計${totalPnl >= 0 ? "+" : ""}${totalPnl.toLocaleString("ja-JP")}円 / RR 1:${rr} / 見送り${passes}回`;
+      window._lastReplayMemo = summaryLine;
+      window._lastReplayKey = `${st.trade_date}_${st.code}`;
+
+      const body = document.getElementById("quizModalBody");
+      body.innerHTML = `
+        <div style="text-align:center;padding:14px;background:linear-gradient(135deg,rgba(16,185,129,0.14),rgba(56,189,248,0.14));border:1px solid var(--border);border-radius:12px;">
+          <div style="font-size:12px;color:var(--text-muted);">⏪ リプレイ仮想トレード成績（${st.code} ${st.name}・100株ベース）</div>
+          <div class="num" style="font-size:26px;font-weight:700;margin:4px 0;color:${totalPnl >= 0 ? "#34d399" : "#f43f5e"};">
+            ${totalPnl >= 0 ? "+" : ""}${totalPnl.toLocaleString("ja-JP")}円
+          </div>
+          <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:6px;">
+            <span class="pill">${trades.length}戦 (${wins.length}勝 ${losses.length}敗 / 勝率${winRate}%)</span>
+            <span class="pill">損益比 RR <strong class="num">1 : ${rr}</strong></span>
+            <span class="pill">🛡️ 見送り <strong class="num">${passes}回</strong></span>
+          </div>
+        </div>
+
+        <div class="com-card" style="border-left:4px solid #facc15;">
+          <h3>🧭 プロ式プロセス講評</h3>
+          <p>${advice}</p>
+        </div>
+
+        ${trades.length ? `
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            ${trades.map((t, i) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:12.5px;">
+                <span>#${i + 1} <strong>${t.side === "long" ? "📈買い" : "📉売り"}</strong> ${t.entryLabel}(${fmtPrice(t.entryPrice)}) → ${t.exitLabel}(${fmtPrice(t.exitPrice)})</span>
+                <strong class="num" style="color:${t.pnl100 >= 0 ? "#34d399" : "#f43f5e"};">${t.pnl100 >= 0 ? "+" : ""}${t.pnl100.toLocaleString("ja-JP")}円 (${fmtSignedPct(t.pnlPct)})</strong>
+              </div>
+            `).join("")}
+          </div>` : ""}
+
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+          <button class="btn btn-playbook" onclick="appendReplayToPlaybook()">📝 この訓練結果をPlayBookメモへ追記</button>
+          <button class="btn btn-primary" onclick="closeModal('quizModal')">📊 本チャートで答え合わせする</button>
+        </div>
+      `;
+      document.getElementById("quizModal").classList.add("open");
+    }
+
+    function appendReplayToPlaybook() {
+      const key = window._lastReplayKey;
+      const line = window._lastReplayMemo;
+      if (!key || !line) return;
+      const prev = (state.memos[key] || "").trim();
+      state.memos[key] = prev ? `${prev}\n${line}` : line;
+      saveLS(LS_KEYS.memo, state.memos);
+      recordPlaybookMeta(getCurrentStock());
+      if (state.rightTab === "study") renderStoryPane(getCurrentStock());
+      closeModal("quizModal");
+      showToast("📝 リプレイ訓練の成績をマイPlayBookメモに追記しました！");
     }
 
     function replayStep(delta) {
@@ -2243,7 +2720,7 @@
       const next = Math.max(0, Math.min(ctx.rawData.length - 1, state.replay.idx + delta));
       if (next === state.replay.idx && delta > 0) {
         if (state.replay.timer) toggleReplayAuto();
-        showToast("🏁 大引け（最後の足）まで完了しました！");
+        stopReplay(true);
         return;
       }
       const prevTime = ctx.rawData[state.replay.idx].time;
@@ -2251,7 +2728,6 @@
       const curTime = ctx.rawData[next].time;
       applyReplayFrame();
 
-      // 新たに転換点ピンに到達したら右の実況を解禁＆通知！
       const tl = getActiveTimeline(ctx.st);
       const newlyUnlocked = tl.find(ev => ev.time > prevTime && ev.time <= curTime);
       if (newlyUnlocked) {
@@ -2279,7 +2755,6 @@
       const raw = ctx.rawData;
       const col = getCandleColors();
 
-      // 先頭 idx+1 本だけ実データ、未来は Whitespace で埋めて横幅を固定！
       ctx.seriesMap.candle.setData(raw.map((d, i) => i <= idx ? { time: d.time, open: d.open, high: d.high, low: d.low, close: d.close } : { time: d.time }));
       ctx.seriesMap.volume.setData(raw.map((d, i) => i <= idx ? { time: d.time, value: d.volume, color: d.close >= d.open ? col.upSoft : col.downSoft } : { time: d.time }));
       const lineKeys = [["bbMid", "bb_mid"], ["bbU1", "bb_u1"], ["bbL1", "bb_l1"], ["bbU2", "bb_u2"], ["bbL2", "bb_l2"], ["vwap", "vwap"]];
@@ -2295,6 +2770,8 @@
         if (ctx.subSeriesMap.sig) ctx.subSeriesMap.sig.setData(raw.map((d, i) => (i <= idx && d.macd_signal !== null && d.macd_signal !== undefined) ? { time: d.time, value: d.macd_signal } : { time: d.time }));
       }
       applyMarkers();
+      syncReplayEntryLine();
+      renderReplayTradeRow();
       const curBar = raw[idx];
       ctx.updateOverlay(curBar, `リプレイ ${curBar.label}`);
       const stEl = document.getElementById("replayStatusText");
