@@ -140,9 +140,9 @@
     /* ===== Compact Top Header ===== */
     header {
       flex-shrink: 0;
-      background: rgba(11, 17, 27, 0.96);
+      background: rgba(11, 17, 27, 0.98);
       border-bottom: 1px solid var(--border);
-      padding: 7px 14px;
+      padding: 5px 12px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -227,24 +227,23 @@
     .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #818cf8); transition: width 0.25s ease; }
 
     /* ===== Slim Mood & Sector Bar ===== */
+    /* ===== Mood & Sector Box (銘柄ドロワー内にスマート収納してチャート縦幅を最大化) ===== */
     .mood-banner {
       flex-shrink: 0;
-      background: linear-gradient(90deg, rgba(14, 165, 233, 0.08), rgba(99, 102, 241, 0.08));
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.10), rgba(99, 102, 241, 0.10));
       border-bottom: 1px solid var(--border);
-      padding: 5px 14px;
+      padding: 7px 10px;
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      overflow-x: auto;
+      flex-direction: column;
+      gap: 5px;
     }
-    .mood-text { font-size: 12px; color: #dbe6f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mood-text strong { color: #fff; margin-right: 6px; }
-    .sector-chips { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .mood-text { font-size: 11.5px; color: #dbe6f5; line-height: 1.45; }
+    .mood-text strong { color: #fff; margin-right: 4px; display: block; font-size: 12px; }
+    .sector-chips { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
     .sector-chip {
       background: var(--bg-card); border: 1px solid var(--border); border-radius: 999px;
-      padding: 2px 8px; font-size: 11px; cursor: pointer;
-      display: inline-flex; align-items: center; gap: 4px; color: var(--text);
+      padding: 2px 7px; font-size: 10.5px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 3px; color: var(--text);
     }
     .sector-chip:hover { border-color: var(--accent); }
     .sector-chip.active { background: rgba(56, 189, 248, 0.22); border-color: var(--accent); color: #fff; }
@@ -252,36 +251,107 @@
     /* ===== Mobile Quick Bar ===== */
     .mobile-bar {
       display: none; flex-shrink: 0; background: var(--bg-elev);
-      border-bottom: 1px solid var(--border); padding: 7px 10px;
+      border-bottom: 1px solid var(--border); padding: 6px 10px;
       align-items: center; justify-content: space-between; gap: 8px;
     }
 
-    /* ===== 3-Pane Studio Workspace (左:銘柄 / 中央:固定チャート / 右:同じ目線の解説) ===== */
+    /* ===== 広々2カラム Studio Workspace (左:巨大チャート / 境界ドラッグ調整 / 右:大きな分析パネル) ===== */
+    /* 銘柄一覧はデフォルトで左スライドドロワー（クリックしたら自動で閉じてチャートへ！） */
     .workspace {
       flex: 1;
       min-height: 0;
       display: grid;
-      grid-template-columns: 270px minmax(0, 1fr) 410px;
+      grid-template-columns: minmax(0, 1fr) 6px var(--story-w, 460px);
       overflow: hidden;
-      transition: grid-template-columns 0.18s ease;
+      position: relative;
     }
-    .workspace.sidebar-collapsed {
-      grid-template-columns: 0px minmax(0, 1fr) 430px;
+    body.sidebar-pinned .workspace {
+      grid-template-columns: 290px minmax(0, 1fr) 6px var(--story-w, 450px);
     }
 
-    /* Left Pane: Stock List */
+    .drawer-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 54;
+      background: rgba(5, 9, 16, 0.56);
+      backdrop-filter: blur(2px);
+    }
+    body.drawer-open:not(.sidebar-pinned) .drawer-backdrop {
+      display: block;
+    }
+
+    /* Slide-over Stock Picker Drawer (Pin時は左固定ペイン) */
     .sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 360px;
+      max-width: 92vw;
+      z-index: 58;
       background: var(--bg-elev);
-      border-right: 1px solid var(--border);
+      border-right: 1px solid var(--accent);
+      box-shadow: 12px 0 36px rgba(0, 0, 0, 0.62);
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      min-width: 0;
+      transform: translateX(-104%);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .workspace.sidebar-collapsed .sidebar { border-right: none; }
-    .sidebar-mobile-head {
-      display: none; padding: 10px 12px; border-bottom: 1px solid var(--border);
-      justify-content: space-between; align-items: center; font-weight: 700;
+    body.drawer-open .sidebar {
+      transform: translateX(0);
+    }
+    body.sidebar-pinned .sidebar {
+      position: static;
+      width: auto;
+      max-width: none;
+      z-index: 1;
+      border-right: 1px solid var(--border);
+      box-shadow: none;
+      transform: none;
+      transition: none;
+    }
+    .sidebar-head {
+      display: flex;
+      padding: 9px 11px;
+      border-bottom: 1px solid var(--border);
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      background: #121c2d;
+      flex-shrink: 0;
+    }
+    .sidebar-head-title { font-weight: 700; font-size: 13.5px; color: #fff; }
+    .sidebar-head-actions { display: flex; align-items: center; gap: 5px; }
+
+    /* Center-Right Draggable Resizer */
+    .pane-resizer {
+      width: 6px;
+      cursor: col-resize;
+      background: #131e30;
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      position: relative;
+      transition: background 0.15s;
+      user-select: none;
+    }
+    .pane-resizer::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 2px;
+      height: 36px;
+      border-radius: 2px;
+      background: rgba(148, 163, 184, 0.45);
+    }
+    .pane-resizer:hover, .pane-resizer.dragging {
+      background: rgba(56, 189, 248, 0.32);
+    }
+    .pane-resizer:hover::after, .pane-resizer.dragging::after {
+      background: var(--accent);
     }
     .controls {
       padding: 8px 9px; border-bottom: 1px solid var(--border);
@@ -347,14 +417,14 @@
     .tab-btn-tse { color: #fdba74; }
     .tab-btn-tse.active { background: rgba(251, 146, 60, 0.24); color: #ffedd5; }
 
-    /* Center Pane: Fixed Chart Stage (スクロールせず常に画面に見える!) */
+    /* Center Pane: Spacious Chart Stage (チャートを主役にする超スリム構成!) */
     .chart-stage {
       display: flex;
       flex-direction: column;
       min-width: 0;
       min-height: 0;
-      padding: 10px 12px;
-      gap: 8px;
+      padding: 6px 8px;
+      gap: 6px;
       overflow: hidden;
       background: var(--bg);
     }
@@ -364,26 +434,41 @@
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 9px 12px;
+      padding: 6px 10px;
       display: flex;
-      flex-direction: column;
-      gap: 6px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
     }
-    .sb-top {
-      display: flex; justify-content: space-between; align-items: center;
-      gap: 8px; flex-wrap: wrap;
+    .sb-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      min-width: 0;
     }
-    .sb-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .sb-name { margin: 0; font-size: 17px; font-weight: 700; }
-    .sb-actions { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+    .sb-name { margin: 0; font-size: 16.5px; font-weight: 700; letter-spacing: 0.01em; }
+    .sb-price-hero {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 5px;
+      font-size: 15px;
+      font-weight: 700;
+      padding: 1px 8px;
+      border-radius: 7px;
+      background: rgba(11, 17, 27, 0.65);
+      border: 1px solid rgba(37, 52, 77, 0.8);
+    }
+    .sb-actions { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 
     .kpi-inline {
-      display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
-      font-size: 12px; padding-top: 4px; border-top: 1px solid rgba(37, 52, 77, 0.6);
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      font-size: 12px;
     }
-    .kpi-bit { display: inline-flex; align-items: baseline; gap: 4px; }
+    .kpi-bit { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; }
     .kpi-bit .lbl { color: var(--text-muted); font-size: 11px; }
-    .kpi-bit .val { font-weight: 700; font-size: 13px; }
+    .kpi-bit .val { font-weight: 700; font-size: 12.5px; }
     .help-q {
       display: inline-grid; place-items: center; width: 15px; height: 15px;
       border-radius: 50%; background: rgba(148, 163, 184, 0.22); color: #cbd5e1;
@@ -398,16 +483,16 @@
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 9px 11px;
+      padding: 6px 8px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 5px;
       overflow: hidden;
     }
     .chart-toolbar {
       flex-shrink: 0;
       display: flex; flex-wrap: wrap; justify-content: space-between;
-      align-items: center; gap: 6px;
+      align-items: center; gap: 5px;
     }
     .chart-tabs {
       display: inline-flex; gap: 2px; background: var(--bg); padding: 2px;
@@ -415,18 +500,25 @@
     }
     .chart-tab {
       border: none; background: transparent; color: var(--text-muted);
-      padding: 4px 9px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      padding: 4px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
       cursor: pointer; font-family: inherit; white-space: nowrap;
     }
     .chart-tab.active { background: #1d3557; color: #fff; }
 
-    .ind-bar {
+    .chart-controls-row {
       flex-shrink: 0;
-      display: flex; flex-wrap: wrap; gap: 5px; align-items: center;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+    }
+    .ind-bar {
+      display: flex; flex-wrap: wrap; gap: 4px; align-items: center;
     }
     .ind-chip {
       display: inline-flex; align-items: center; gap: 4px;
-      padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
       background: var(--bg); border: 1px solid var(--border); color: var(--text-muted);
       cursor: pointer; user-select: none;
     }
@@ -435,23 +527,35 @@
     .ind-chip.on .dot { opacity: 1; }
     .ind-chip.disabled { opacity: 0.32; pointer-events: none; }
 
-    .ohlc-bar {
-      flex-shrink: 0;
-      background: #0d1523;
-      border: 1px solid rgba(37, 52, 77, 0.75);
-      border-radius: 7px;
-      padding: 4px 9px;
-      font-size: 11.5px;
+    /* TradingView式フローティングOHLC表示（縦スペースを消費しない！） */
+    .ohlc-float {
+      position: absolute;
+      top: 6px;
+      left: 8px;
+      right: 84px;
+      z-index: 8;
+      pointer-events: none;
       display: flex;
       flex-wrap: wrap;
-      gap: 9px;
+      gap: 8px;
       align-items: center;
+      font-size: 12px;
+      color: #e2e8f0;
+      background: rgba(12, 20, 34, 0.72);
+      backdrop-filter: blur(2px);
+      padding: 3px 8px;
+      border-radius: 6px;
+      width: fit-content;
+      max-width: calc(100% - 90px);
     }
 
     .chart-canvas-wrap {
       flex: 1;
-      min-height: 210px;
+      min-height: 260px;
       position: relative;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid rgba(37, 52, 77, 0.65);
     }
     #chartContainer { width: 100%; height: 100%; }
 
@@ -542,31 +646,50 @@
     }
     #subChartContainer { width: 100%; height: 94px; }
 
-    /* Right Pane: Same-Eye-Level Story & Analysis Panel (独立スクロール!) */
+    /* Right Pane: Same-Eye-Level Story & Analysis Panel (大きな文字でスラスラ読める!) */
     .story-pane {
+      --story-fs: 14.5px;
+      --story-title-fs: 15.5px;
       background: var(--bg-elev);
-      border-left: 1px solid var(--border);
       display: flex;
       flex-direction: column;
       min-height: 0;
       overflow: hidden;
     }
+    .story-pane.font-lg { --story-fs: 16px; --story-title-fs: 17px; }
+    .story-pane.font-xl { --story-fs: 17.5px; --story-title-fs: 18.5px; }
     .story-tabs {
       flex-shrink: 0;
-      padding: 9px 11px 8px;
+      padding: 7px 10px;
       border-bottom: 1px solid var(--border);
       display: flex;
-      flex-direction: column;
-      gap: 7px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
       background: #121c2d;
     }
+    .story-tabs .tab-group { flex: 1; }
+    .story-tabs .tab-btn { font-size: 12px; padding: 5px 4px; }
+    .font-size-btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: #dbe6f5;
+      border-radius: 7px;
+      padding: 4px 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+    .font-size-btn:hover { border-color: var(--accent); color: #fff; }
     .story-body {
       flex: 1;
       overflow-y: auto;
-      padding: 11px 12px 26px;
+      padding: 12px 14px 28px;
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 11px;
     }
 
     /* Step-by-Step Timeline Controls */
@@ -578,16 +701,16 @@
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 9px;
-      padding: 6px 8px;
+      padding: 7px 10px;
     }
-    .step-nav-info { font-size: 11.5px; color: #dbe6f5; font-weight: 600; }
+    .step-nav-info { font-size: 13px; color: #eef3fb; font-weight: 700; }
 
     .timeline-card {
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-left: 4px solid var(--border);
       border-radius: 10px;
-      padding: 10px 11px;
+      padding: 12px 14px;
       cursor: pointer;
       transition: transform 0.1s, border-color 0.15s, background 0.15s, box-shadow 0.15s;
     }
@@ -600,41 +723,41 @@
     }
     .tc-head {
       display: flex; justify-content: space-between; align-items: center;
-      gap: 6px; margin-bottom: 5px;
+      gap: 6px; margin-bottom: 6px; flex-wrap: wrap;
     }
-    .tc-title { font-weight: 700; font-size: 13px; color: #fff; }
+    .tc-title { font-weight: 700; font-size: var(--story-title-fs); color: #fff; }
     .tc-candle {
-      font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 999px;
-      background: rgba(56, 189, 248, 0.14); color: #bae6fd; white-space: nowrap;
+      font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16); color: #bae6fd; white-space: nowrap;
     }
-    .tc-story { margin: 0; font-size: 12.8px; color: #dbe6f5; line-height: 1.68; }
+    .tc-story { margin: 0; font-size: var(--story-fs); color: #e2eaf6; line-height: 1.78; }
     .tc-story strong { color: #fff; }
-    .tc-hint { margin-top: 6px; font-size: 11px; color: var(--accent); display: none; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .tc-hint { margin-top: 8px; font-size: 12px; color: var(--accent); display: none; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
     .timeline-card.active .tc-hint { display: flex; }
 
     .com-card {
       background: var(--bg-card); border: 1px solid var(--border);
-      border-radius: 10px; padding: 11px 12px;
+      border-radius: 10px; padding: 13px 15px;
     }
-    .com-card h3 { margin: 0 0 6px; font-size: 13px; display: flex; align-items: center; gap: 5px; }
-    .com-card p { margin: 0; font-size: 12.8px; color: #dbe6f5; line-height: 1.72; }
+    .com-card h3 { margin: 0 0 7px; font-size: var(--story-title-fs); display: flex; align-items: center; gap: 5px; }
+    .com-card p { margin: 0; font-size: var(--story-fs); color: #e2eaf6; line-height: 1.8; }
     .com-card strong { color: #fff; }
 
-    .levels-grid { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .levels-grid { margin-top: 9px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .level-box {
       background: var(--bg-elev); border: 1px solid var(--border);
-      border-radius: 8px; padding: 7px 9px; font-size: 11.5px;
+      border-radius: 8px; padding: 8px 10px; font-size: 12.5px;
     }
-    .level-box-title { font-weight: 700; margin-bottom: 4px; font-size: 11px; }
+    .level-box-title { font-weight: 700; margin-bottom: 5px; font-size: 12px; }
     .level-row {
-      display: flex; justify-content: space-between; padding: 2px 0;
+      display: flex; justify-content: space-between; padding: 3px 0;
       border-bottom: 1px dashed rgba(147, 164, 190, 0.16);
     }
     .level-row:last-child { border-bottom: none; }
 
     .checklist-item {
-      display: flex; align-items: flex-start; gap: 7px; padding: 4px 0;
-      font-size: 12.5px; cursor: pointer; color: #dbe6f5;
+      display: flex; align-items: flex-start; gap: 8px; padding: 5px 0;
+      font-size: var(--story-fs); cursor: pointer; color: #e2eaf6; line-height: 1.65;
     }
     .checklist-item input { margin-top: 2px; width: 15px; height: 15px; accent-color: #10b981; cursor: pointer; }
     .stamp-done {
@@ -697,34 +820,36 @@
     @media (max-width: 1080px) {
       body { height: auto; overflow: auto; }
       .mobile-bar { display: flex; }
-      .workspace, .workspace.sidebar-collapsed {
+      .workspace, body.sidebar-pinned .workspace {
         display: block;
         overflow: visible;
       }
-      .sidebar {
-        display: none; position: fixed; inset: 0; z-index: 70;
-        border-right: none;
+      body.sidebar-pinned .sidebar {
+        position: fixed;
+        width: 360px;
+        max-width: 92vw;
+        z-index: 58;
+        transform: translateX(-104%);
       }
-      .sidebar.open { display: flex; }
-      .sidebar-mobile-head { display: flex; }
+      body.drawer-open .sidebar { transform: translateX(0); }
+      .pane-resizer, #btnPinSidebar { display: none; }
       .chart-stage {
         position: sticky;
         top: 0;
         z-index: 25;
-        padding: 8px 10px;
+        padding: 6px 8px;
         border-bottom: 1px solid var(--border);
         background: var(--bg);
       }
-      .chart-canvas-wrap { height: 245px; min-height: 245px; flex: none; }
+      .chart-canvas-wrap { height: 270px; min-height: 270px; flex: none; }
       body.chart-maximized .chart-canvas-wrap { height: auto; flex: 1; min-height: 240px; }
-      #subChartContainer { height: 84px; }
+      #subChartContainer { height: 80px; }
       body.chart-maximized #subChartContainer { height: 100px; }
       .ind-bar { flex-wrap: nowrap; overflow-x: auto; }
       .chart-hint-pill { display: none; }
       .story-pane { border-left: none; overflow: visible; }
       .story-body { overflow: visible; }
       .guide-card { grid-template-columns: 1fr; }
-      #btnToggleSidebar { display: none; }
       input, select, textarea { font-size: 16px; }
     }
   </style>
@@ -732,7 +857,7 @@
 <body>
   <header>
     <div class="brand">
-      <button class="btn btn-ghost" id="btnToggleSidebar" title="銘柄一覧を開閉してチャートを広く見る">◀ 一覧</button>
+      <button class="btn btn-primary" id="btnToggleSidebar" title="銘柄一覧を開いて選択（クリックで自動で閉じてチャートへ飛びます）">📋 銘柄を選ぶ</button>
       <div class="brand-icon">株</div>
       <h1>日本株デイトレ振り返りスタジオ</h1>
     </div>
@@ -760,23 +885,27 @@
     <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
   </div>
 
-  <div class="mood-banner" id="moodBanner" style="display:none;">
-    <div class="mood-text" id="moodText"></div>
-    <div class="sector-chips" id="sectorChips"></div>
-  </div>
-
   <div class="mobile-bar" id="mobileBar">
     <div id="mobileSelectedInfo" style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">銘柄を選択</div>
     <button class="btn btn-primary" id="btnOpenDrawer">📋 銘柄 (50)</button>
   </div>
 
-  <!-- 3カラム: 左=50銘柄一覧 / 中央=固定チャート / 右=同じ目線の実況＆解説 -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+
+  <!-- 広々2カラム: 左=スライド銘柄ドロワー(選択で自動格納) / 中央=巨大チャート / 境界ドラッグ / 右=大きな文字の分析パネル -->
   <div class="workspace" id="workspace">
-    <!-- Left Sidebar -->
+    <!-- Left Slide-Over Stock Picker Drawer -->
     <aside class="sidebar" id="sidebar">
-      <div class="sidebar-mobile-head">
-        <span>📋 50銘柄ランキング（90万円以内）</span>
-        <button class="btn btn-ghost" id="btnCloseDrawer">✕ 閉じる</button>
+      <div class="sidebar-head">
+        <span class="sidebar-head-title" id="drawerTitle">📋 銘柄を選ぶ（クリックで即チャートへ）</span>
+        <div class="sidebar-head-actions">
+          <button class="btn btn-ghost" id="btnPinSidebar" style="padding:3px 7px;font-size:11px;" title="大画面で一覧を横に固定表示する">📌 固定</button>
+          <button class="btn btn-ghost" id="btnCloseDrawer" style="padding:3px 8px;font-size:11.5px;">✕ 閉じる</button>
+        </div>
+      </div>
+      <div class="mood-banner" id="moodBanner" style="display:none;">
+        <div class="mood-text" id="moodText"></div>
+        <div class="sector-chips" id="sectorChips"></div>
       </div>
       <div class="controls">
         <div class="controls-row">
@@ -822,15 +951,19 @@
       <div style="margin:auto;text-align:center;color:var(--text-muted);">データを読み込み中...</div>
     </section>
 
+    <!-- Draggable Splitter -->
+    <div class="pane-resizer" id="paneResizer" title="左右にドラッグしてチャートと分析パネルの幅を調整"></div>
+
     <!-- Right: Same-Eye-Level Timeline & Commentary Panel -->
     <aside class="story-pane" id="storyPane">
       <div class="story-tabs">
         <div class="tab-group" id="rightTabGroup">
-          <button class="tab-btn active" data-rtab="timeline">🎬 実況(①〜⑤)</button>
+          <button class="tab-btn active" data-rtab="timeline">🎬 実況</button>
           <button class="tab-btn" data-rtab="summary">📖 4視点</button>
-          <button class="tab-btn" data-rtab="defense">🛡️ 防御計算</button>
+          <button class="tab-btn" data-rtab="defense">🛡️ 防御</button>
           <button class="tab-btn" data-rtab="study">✅ 復習</button>
         </div>
+        <button class="font-size-btn" id="btnStoryFont" onclick="cycleStoryFont()" title="分析パネルの文字サイズを切り替え（標準 → 大 → 特大）">文字:大</button>
       </div>
       <div class="story-body" id="storyBody"></div>
     </aside>
@@ -979,6 +1112,9 @@
       friendPb: "dtstudio_friend_pb_v1",
       candleTheme: "dtstudio_candle_theme_v1",
       sub: "dtstudio_submode_v1",
+      storyFont: "dtstudio_story_font_v1",
+      storyWidth: "dtstudio_story_width_v1",
+      sidebarPin: "dtstudio_sidebar_pin_v1",
     };
     const loadLS = (k, fb) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } };
     const saveLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -1001,6 +1137,9 @@
       chartMaximized: false,
       cleanChart: false,
       autoZoomTimeline: false,
+      storyFont: loadLS(LS_KEYS.storyFont, "lg"), // md | lg | xl (デフォルトを見やすい「大」に！)
+      storyWidth: loadLS(LS_KEYS.storyWidth, 460),
+      sidebarPinned: loadLS(LS_KEYS.sidebarPin, false),
       replay: { active: false, idx: 0, timer: null, pos: null, trades: [], passes: 0, entryLine: null },
       defense: { entry: "", stop: "", target: "", clickStep: null },
       hmFilter: "ALL",
@@ -1031,9 +1170,65 @@
 
     function getCandleColors() {
       if (state.candleTheme === "us") {
-        return { up: "#10b981", down: "#f43f5e", upSoft: "rgba(16, 185, 129, 0.36)", downSoft: "rgba(244, 63, 94, 0.36)", histUp: "rgba(16, 185, 129, 0.55)", histDn: "rgba(244, 63, 94, 0.55)" };
+        return { up: "#10b981", down: "#ff4d6d", upSoft: "rgba(16, 185, 129, 0.34)", downSoft: "rgba(255, 77, 109, 0.34)", histUp: "rgba(16, 185, 129, 0.55)", histDn: "rgba(255, 77, 109, 0.55)" };
       }
-      return { up: "#f43f5e", down: "#3b82f6", upSoft: "rgba(244, 63, 94, 0.34)", downSoft: "rgba(59, 130, 246, 0.34)", histUp: "rgba(244, 63, 94, 0.55)", histDn: "rgba(59, 130, 246, 0.55)" };
+      return { up: "#ff4d6d", down: "#3b82f6", upSoft: "rgba(255, 77, 109, 0.32)", downSoft: "rgba(59, 130, 246, 0.32)", histUp: "rgba(255, 77, 109, 0.55)", histDn: "rgba(59, 130, 246, 0.55)" };
+    }
+
+    function applyLayoutPrefs() {
+      const pane = document.getElementById("storyPane");
+      if (pane) {
+        pane.classList.remove("font-lg", "font-xl");
+        if (state.storyFont === "lg") pane.classList.add("font-lg");
+        if (state.storyFont === "xl") pane.classList.add("font-xl");
+      }
+      const fBtn = document.getElementById("btnStoryFont");
+      if (fBtn) {
+        fBtn.textContent = state.storyFont === "xl" ? "文字:特大" : state.storyFont === "lg" ? "文字:大" : "文字:標準";
+      }
+      const w = Math.max(340, Math.min(680, Number(state.storyWidth) || 460));
+      document.documentElement.style.setProperty("--story-w", `${w}px`);
+      document.body.classList.toggle("sidebar-pinned", !!state.sidebarPinned);
+      const pinBtn = document.getElementById("btnPinSidebar");
+      if (pinBtn) {
+        pinBtn.textContent = state.sidebarPinned ? "📌 固定解除" : "📌 横に固定";
+        pinBtn.classList.toggle("btn-primary", !!state.sidebarPinned);
+        pinBtn.classList.toggle("btn-ghost", !state.sidebarPinned);
+      }
+    }
+
+    function cycleStoryFont() {
+      const order = ["md", "lg", "xl"];
+      const next = order[(order.indexOf(state.storyFont) + 1) % order.length];
+      state.storyFont = next;
+      saveLS(LS_KEYS.storyFont, next);
+      applyLayoutPrefs();
+      showToast(next === "xl" ? "分析文字サイズ：特大（17.5px）" : next === "lg" ? "分析文字サイズ：大（16px）" : "分析文字サイズ：標準（14.5px）");
+    }
+
+    function openStockDrawer() {
+      if (state.sidebarPinned) return;
+      document.body.classList.add("drawer-open");
+      setTimeout(() => document.getElementById("searchInput")?.focus(), 140);
+    }
+    function closeStockDrawer() {
+      document.body.classList.remove("drawer-open");
+    }
+    function toggleStockDrawer() {
+      if (state.sidebarPinned) {
+        togglePinSidebar();
+        return;
+      }
+      if (document.body.classList.contains("drawer-open")) closeStockDrawer();
+      else openStockDrawer();
+    }
+    function togglePinSidebar() {
+      state.sidebarPinned = !state.sidebarPinned;
+      saveLS(LS_KEYS.sidebarPin, state.sidebarPinned);
+      if (state.sidebarPinned) document.body.classList.remove("drawer-open");
+      applyLayoutPrefs();
+      requestAnimationFrame(() => { resizeActiveCharts(); setTimeout(resizeActiveCharts, 80); });
+      showToast(state.sidebarPinned ? "📌 銘柄一覧を左に固定しました" : "銘柄一覧をドロワー式に戻し、チャートを広くしました");
     }
 
     function applyCandleThemeClass() {
@@ -1180,6 +1375,8 @@
       if (allBtn) allBtn.textContent = `全${data.stocks.length}`;
       const drawerBtn = document.getElementById("btnOpenDrawer");
       if (drawerBtn) drawerBtn.textContent = `📋 銘柄 (${data.stocks.length})`;
+      const topPickBtn = document.getElementById("btnToggleSidebar");
+      if (topPickBtn) topPickBtn.textContent = `📋 銘柄を選ぶ (${data.stocks.length})`;
       renderHeaderSummary();
       renderMoodAndSectors();
       if (initialCode) state.selectedCode = initialCode;
@@ -1337,7 +1534,7 @@
         const cls = st.change_pct >= 0 ? "up" : "down";
         mInfo.innerHTML = `${st.code} ${st.name} <span class="${cls} num">${fmtPrice(st.close)} (${fmtSignedPct(st.change_pct)})</span>`;
       }
-      if (fromList) document.getElementById("sidebar").classList.remove("open");
+      if (fromList) closeStockDrawer();
 
       renderChartStage(st);
       renderStoryPane(st);
@@ -1360,32 +1557,40 @@
         ? `<span class="kpi-bit"><span class="lbl">対日経RS</span><span class="val ${st.rs_nikkei >= 0 ? "up" : "down"}">${fmtSignedPct(st.rs_nikkei)}</span><button class="help-q" onclick="openGuideModal('rs')">?</button></span>`
         : "";
 
+      const curIdx = state.filtered.findIndex(x => x.code === st.code);
+      const posLabel = curIdx >= 0 ? `${curIdx + 1}/${state.filtered.length}` : "";
+
       stage.innerHTML = `
         <div class="stock-banner">
-          <div class="sb-top">
-            <div class="sb-title">
-              <span class="num muted" style="font-weight:700;">${st.code}</span>
-              <h2 class="sb-name">${st.name}</h2>
-              ${st.tse_rank ? `<span class="badge badge-tse num">🏆 東証売買代金 ${st.tse_rank}位</span>` : ""}
-              ${st.is_main ? '<span class="badge badge-main">👑 メイン</span>' : st.is_sub ? '<span class="badge badge-sub">⚡ 別枠</span>' : st.is_dynamic ? '<span class="badge badge-new">🆕 今日ランクイン</span>' : ""}
-              ${rsBadge}
-              ${bandBadgeHtml(st)}
-              <span class="badge badge-neutral">${st.sector}</span>
-              ${st.signals.slice(0, 2).map(signalBadgeHtml).join("")}
+          <div class="sb-left">
+            <div style="display:inline-flex;gap:3px;align-items:center;">
+              <button class="zoom-btn" onclick="stepStock(-1)" ${curIdx <= 0 ? "disabled" : ""} title="前の銘柄 (↑キー)">◀</button>
+              <button class="zoom-btn" onclick="stepStock(1)" ${curIdx < 0 || curIdx >= state.filtered.length - 1 ? "disabled" : ""} title="次の銘柄 (↓キー)">▶</button>
             </div>
-            <div class="sb-actions">
-              <button class="btn btn-ghost" id="detailFavBtn" onclick="toggleFav('${st.code}')" title="お気に入り">${favOn ? "★" : "☆"}</button>
-              <button class="btn btn-share" onclick="shareToFriends('${st.code}')">🔗 シェア</button>
-              <button class="btn btn-ghost" onclick="copyChatPrompt('${st.code}')">💬 AI質問</button>
-            </div>
+            <span class="num muted" style="font-weight:700;font-size:12.5px;">${st.code}</span>
+            <h2 class="sb-name">${st.name}</h2>
+            <span class="sb-price-hero num">
+              <span id="kpiCloseVal">${fmtPrice(st.close)}</span>
+              <span class="${chgCls}" style="font-size:13px;">${fmtSignedPct(st.change_pct)}</span>
+            </span>
+            ${st.tse_rank ? `<span class="badge badge-tse num">🏆東証${st.tse_rank}位</span>` : ""}
+            ${st.is_main ? '<span class="badge badge-main">👑メイン</span>' : st.is_sub ? '<span class="badge badge-sub">⚡別枠</span>' : st.is_dynamic ? '<span class="badge badge-new">🆕</span>' : ""}
+            ${rsBadge}
+            ${bandBadgeHtml(st)}
+            <span class="badge badge-neutral">${st.sector}</span>
           </div>
           <div class="kpi-inline num">
-            <span class="kpi-bit"><span class="lbl">終値</span><span class="val" id="kpiCloseVal">${fmtPrice(st.close)}</span><span class="${chgCls}">${fmtSignedPct(st.change_pct)}</span></span>
             <span class="kpi-bit"><span class="lbl">値幅</span><span class="val">${st.range_pct.toFixed(1)}%</span></span>
-            <span class="kpi-bit"><span class="lbl">売買代金</span><span class="val">${fmtOku(st.turnover_oku)}</span><span class="muted">(${st.turnover_rank}位 / 出来高${st.vol_ratio.toFixed(1)}倍)</span></span>
-            <span class="kpi-bit"><span class="lbl">VWAP</span><span class="val" style="color:var(--vwap)">${fmtPrice(st.vwap)}</span><span class="${vwapCls}">(${fmtSignedPct(st.vwap_diff_pct)})</span><button class="help-q" onclick="openGuideModal('vwap')">?</button></span>
-            <span class="kpi-bit"><span class="lbl">RSI</span><span class="val" style="color:${rsiColor}">${rsiVal}</span><button class="help-q" onclick="openGuideModal('rsi')">?</button></span>
+            <span class="kpi-bit"><span class="lbl">代金</span><span class="val">${fmtOku(st.turnover_oku)}</span><span class="muted" style="font-size:11px;">(${st.vol_ratio.toFixed(1)}倍)</span></span>
+            <span class="kpi-bit"><span class="lbl">VWAP</span><span class="val" style="color:var(--vwap)">${fmtPrice(st.vwap)}</span><span class="${vwapCls}" style="font-size:11px;">(${fmtSignedPct(st.vwap_diff_pct)})</span></span>
+            <span class="kpi-bit"><span class="lbl">RSI</span><span class="val" style="color:${rsiColor}">${rsiVal}</span></span>
             ${rsKpi}
+          </div>
+          <div class="sb-actions">
+            ${posLabel ? `<span class="muted num" style="font-size:11px;margin-right:2px;">${posLabel}</span>` : ""}
+            <button class="btn btn-ghost" style="padding:3px 7px;" id="detailFavBtn" onclick="toggleFav('${st.code}')" title="お気に入り">${favOn ? "★" : "☆"}</button>
+            <button class="btn btn-share" style="padding:3px 8px;" onclick="shareToFriends('${st.code}')">🔗 シェア</button>
+            <button class="btn btn-ghost" style="padding:3px 7px;" onclick="copyChatPrompt('${st.code}')" title="AIチャット相談用プロンプトをコピー">💬</button>
           </div>
         </div>
 
@@ -1393,7 +1598,7 @@
           <div class="max-header">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span class="badge badge-a num">${st.code}</span>
-              <strong style="font-size:15px;">${st.name}</strong>
+              <strong style="font-size:15.5px;">${st.name}</strong>
               <span class="num" style="font-weight:700;">${fmtPrice(st.close)}</span>
               <span class="${chgCls} num" style="font-weight:700;">${fmtSignedPct(st.change_pct)}</span>
               ${st.vwap ? `<span class="muted num" style="font-size:11.5px;">VWAP ${fmtPrice(st.vwap)}</span>` : ""}
@@ -1406,50 +1611,42 @@
           </div>
 
           <div class="chart-toolbar">
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
               <div class="chart-tabs">
-                <button class="chart-tab ${state.chartMode === "1m_today" ? "active" : ""}" onclick="setChartMode('1m_today')">1分足（今日）</button>
-                <button class="chart-tab ${state.chartMode === "5m_today" ? "active" : ""}" onclick="setChartMode('5m_today')">5分足（今日）</button>
-                <button class="chart-tab ${state.chartMode === "5m_2d" ? "active" : ""}" onclick="setChartMode('5m_2d')">5分足（2日）</button>
-                <button class="chart-tab ${state.chartMode === "daily" ? "active" : ""}" onclick="setChartMode('daily')">日足（3ヶ月）</button>
+                <button class="chart-tab ${state.chartMode === "1m_today" ? "active" : ""}" onclick="setChartMode('1m_today')">1分足</button>
+                <button class="chart-tab ${state.chartMode === "5m_today" ? "active" : ""}" onclick="setChartMode('5m_today')">5分足</button>
+                <button class="chart-tab ${state.chartMode === "5m_2d" ? "active" : ""}" onclick="setChartMode('5m_2d')">5分(2日)</button>
+                <button class="chart-tab ${state.chartMode === "daily" ? "active" : ""}" onclick="setChartMode('daily')">日足</button>
               </div>
-              ${!isDaily ? `<button class="btn ${state.replay.active ? "btn-primary" : "btn-quiz"}" id="btnReplayToggle" onclick="toggleReplayMode()" title="右側（未来）を隠して1本ずつ進める先読み練習">⏪ ${state.replay.active ? "リプレイ中" : "リプレイ訓練"}</button>` : ""}
+              <div class="zoom-group">
+                <button class="zoom-btn" onclick="zoomChart(0.65)" title="ローソク足を拡大 (+キー)">＋</button>
+                <button class="zoom-btn" onclick="zoomChart(1.5)" title="ローソク足を縮小 (-キー)">－</button>
+                <button class="zoom-btn" onclick="resetChartZoom()" title="全体表示と価格軸をリセット (0キー / ダブルクリック)">↺全体</button>
+                ${is1m ? `
+                  <button class="zoom-btn" onclick="zoomSession('open30')" title="寄り付き30分(9:00〜9:35)">🔔寄り30m</button>
+                  <button class="zoom-btn" onclick="zoomSession('am')" title="前場(9:00〜11:30)">前場</button>
+                  <button class="zoom-btn" onclick="zoomSession('pm')" title="後場(12:30〜15:30)">後場</button>
+                  <button class="zoom-btn" onclick="zoomSession('recent1h')" title="直近1時間">直近1h</button>
+                ` : !isDaily ? `
+                  <button class="zoom-btn" onclick="zoomSession('am')" title="前場(9:00〜11:30)">前場</button>
+                  <button class="zoom-btn" onclick="zoomSession('pm')" title="後場(12:30〜15:30)">後場</button>
+                  <button class="zoom-btn" onclick="zoomSession('recent')" title="直近約2時間">直近2h</button>
+                ` : `
+                  <button class="zoom-btn" onclick="zoomSession('2w')" title="直近2週間">2週</button>
+                  <button class="zoom-btn" onclick="zoomSession('1m')" title="直近1ヶ月">1ヶ月</button>
+                `}
+              </div>
+              ${!isDaily ? `<button class="btn ${state.replay.active ? "btn-primary" : "btn-quiz"}" style="padding:3px 8px;font-size:11.5px;" id="btnReplayToggle" onclick="toggleReplayMode()" title="右側（未来）を隠して1本ずつ進める先読み練習">⏪ ${state.replay.active ? "リプレイ中" : "リプレイ"}</button>` : ""}
             </div>
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
               <div class="chart-tabs">
-                <button class="chart-tab ${state.subMode === "rsi" ? "active" : ""}" onclick="setSubMode('rsi')">📊 RSI</button>
-                <button class="chart-tab ${state.subMode === "macd" ? "active" : ""}" onclick="setSubMode('macd')">📈 MACD</button>
-                <button class="chart-tab ${state.subMode === "none" ? "active" : ""}" onclick="setSubMode('none')">非表示</button>
+                <button class="chart-tab ${state.subMode === "rsi" ? "active" : ""}" onclick="setSubMode('rsi')">RSI</button>
+                <button class="chart-tab ${state.subMode === "macd" ? "active" : ""}" onclick="setSubMode('macd')">MACD</button>
+                <button class="chart-tab ${state.subMode === "none" ? "active" : ""}" onclick="setSubMode('none')">下段なし</button>
               </div>
-              <button class="btn btn-ghost" onclick="toggleCandleTheme()" title="陽線・陰線の色を日本式(赤陽線)と米国式(緑陽線)で切替">${state.candleTheme === "us" ? "🇺🇸 緑陽線" : "🇯🇵 赤陽線"}</button>
-              <button class="btn btn-expand ${state.chartMaximized ? "active" : ""}" id="btnChartMax" onclick="toggleChartMaximize()" title="チャートを画面いっぱいに拡大表示 (Fキー)">${state.chartMaximized ? "✕ 元に戻す" : "⛶ 拡大表示"}</button>
+              <button class="btn btn-ghost" style="padding:3px 7px;font-size:11.5px;" onclick="toggleCandleTheme()" title="陽線・陰線の色を日本式(赤陽線)と米国式(緑陽線)で切替">${state.candleTheme === "us" ? "🇺🇸緑" : "🇯🇵赤"}</button>
+              <button class="btn btn-expand ${state.chartMaximized ? "active" : ""}" style="padding:3px 9px;font-size:11.5px;" id="btnChartMax" onclick="toggleChartMaximize()" title="チャートを画面いっぱいに拡大表示 (Fキー)">${state.chartMaximized ? "✕ 戻す" : "⛶ 全画面"}</button>
             </div>
-          </div>
-
-          <div class="chart-zoom-bar">
-            <div class="zoom-group">
-              <button class="zoom-btn" onclick="zoomChart(0.65)" title="ローソク足を拡大 (+キー)">🔍＋ 拡大</button>
-              <button class="zoom-btn" onclick="zoomChart(1.5)" title="ローソク足を縮小 (-キー)">🔍－ 縮小</button>
-              <button class="zoom-btn" onclick="resetChartZoom()" title="全体表示と価格軸をリセット (0キー / ダブルクリック)">↺ 全体表示</button>
-              <button class="zoom-btn" onclick="resetPriceScaleOnly()" title="価格の縦幅を自動調整に戻す">↕ 縦幅フィット</button>
-            </div>
-            <div class="zoom-group">
-              ${is1m ? `
-                <button class="zoom-btn" onclick="zoomSession('open30')" title="寄り付き30分(9:00〜9:35)の攻防にズーム">🔔 寄り30分</button>
-                <button class="zoom-btn" onclick="zoomSession('am')" title="前場(9:00〜11:30)にズーム">🌅 前場</button>
-                <button class="zoom-btn" onclick="zoomSession('pm')" title="後場(12:30〜15:30)にズーム">🌆 後場</button>
-                <button class="zoom-btn" onclick="zoomSession('recent1h')" title="直近1時間(60本)にズーム">🕒 直近1h</button>
-              ` : !isDaily ? `
-                <button class="zoom-btn" onclick="zoomSession('am')" title="前場(9:00〜11:30)にズーム">🌅 前場</button>
-                <button class="zoom-btn" onclick="zoomSession('pm')" title="後場(12:30〜15:30)にズーム">🌆 後場</button>
-                <button class="zoom-btn" onclick="zoomSession('recent')" title="直近約2時間にズーム">🕒 直近2h</button>
-              ` : `
-                <button class="zoom-btn" onclick="zoomSession('2w')" title="直近2週間にズーム">📅 2週間</button>
-                <button class="zoom-btn" onclick="zoomSession('1m')" title="直近1ヶ月にズーム">📅 1ヶ月</button>
-              `}
-              <button class="zoom-btn ${state.cleanChart ? "active" : ""}" id="btnCleanChart" onclick="toggleCleanChart()" title="補助線を一時非表示にしてローソク足をくっきり見る">✨ ${state.cleanChart ? "通常に戻す" : "線スッキリ"}</button>
-            </div>
-            <span class="chart-hint-pill">ホイール:拡縮 / ドラッグ:移動 / ダブルクリック:全体</span>
           </div>
 
           <div class="replay-bar ${state.replay.active ? "on" : ""}" id="replayBar" style="flex-direction:column;align-items:stretch;gap:6px;">
@@ -1466,30 +1663,33 @@
             <div id="replayTradeRow" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding-top:5px;border-top:1px dashed rgba(168,85,247,0.35);"></div>
           </div>
 
-          <div class="ind-bar">
-            <label class="ind-chip ${state.indicators.pins ? "on" : ""}" onclick="toggleIndicator('pins')">
-              <span class="dot" style="background:#38bdf8"></span>①〜⑤解説ピン
-            </label>
-            <label class="ind-chip ${state.indicators.bb ? "on" : ""}" onclick="toggleIndicator('bb')">
-              <span class="dot" style="background:var(--bb)"></span>ボリンジャーバンド
-            </label>
-            <label class="ind-chip ${state.indicators.vwap && !isDaily ? "on" : ""} ${isDaily ? "disabled" : ""}" onclick="toggleIndicator('vwap')">
-              <span class="dot" style="background:var(--vwap)"></span>VWAP
-            </label>
-            <label class="ind-chip ${state.indicators.ma && isDaily ? "on" : ""} ${!isDaily ? "disabled" : ""}" onclick="toggleIndicator('ma')">
-              <span class="dot" style="background:var(--ma5)"></span>移動平均線
-            </label>
-            <label class="ind-chip ${state.indicators.volume ? "on" : ""}" onclick="toggleIndicator('volume')">
-              <span class="dot" style="background:#94a3b8"></span>出来高
-            </label>
-            <label class="ind-chip ${state.indicators.levels ? "on" : ""}" onclick="toggleIndicator('levels')">
-              <span class="dot" style="background:var(--up)"></span>壁・支え線
-            </label>
+          <div class="chart-controls-row">
+            <div class="ind-bar">
+              <label class="ind-chip ${state.indicators.pins ? "on" : ""}" onclick="toggleIndicator('pins')">
+                <span class="dot" style="background:#38bdf8"></span>①〜⑤ピン
+              </label>
+              <label class="ind-chip ${state.indicators.bb ? "on" : ""}" onclick="toggleIndicator('bb')">
+                <span class="dot" style="background:var(--bb)"></span>BB
+              </label>
+              <label class="ind-chip ${state.indicators.vwap && !isDaily ? "on" : ""} ${isDaily ? "disabled" : ""}" onclick="toggleIndicator('vwap')">
+                <span class="dot" style="background:var(--vwap)"></span>VWAP
+              </label>
+              <label class="ind-chip ${state.indicators.ma && isDaily ? "on" : ""} ${!isDaily ? "disabled" : ""}" onclick="toggleIndicator('ma')">
+                <span class="dot" style="background:var(--ma5)"></span>移動平均
+              </label>
+              <label class="ind-chip ${state.indicators.volume ? "on" : ""}" onclick="toggleIndicator('volume')">
+                <span class="dot" style="background:#94a3b8"></span>出来高
+              </label>
+              <label class="ind-chip ${state.indicators.levels ? "on" : ""}" onclick="toggleIndicator('levels')">
+                <span class="dot" style="background:var(--up)"></span>壁・支え
+              </label>
+              <button class="zoom-btn ${state.cleanChart ? "active" : ""}" style="padding:2px 8px;font-size:11px;" id="btnCleanChart" onclick="toggleCleanChart()" title="補助線を一時非表示にしてローソク足をくっきり見る">✨ ${state.cleanChart ? "線を表示" : "線スッキリ"}</button>
+            </div>
+            <span class="chart-hint-pill">ホイール:拡縮 / ドラッグ:移動 / Wクリック:全体</span>
           </div>
 
-          <div class="ohlc-bar num" id="ohlcOverlay">右の①〜⑤カードをクリックすると、そのローソク足の詳細と場所がここに連動します</div>
-
           <div class="chart-canvas-wrap">
+            <div class="ohlc-float num" id="ohlcOverlay"></div>
             <div id="chartContainer"></div>
           </div>
 
@@ -1816,7 +2016,7 @@
       const btn = document.getElementById("btnChartMax");
       if (btn) {
         btn.classList.toggle("active", next);
-        btn.textContent = next ? "✕ 元に戻す" : "⛶ 拡大表示";
+        btn.textContent = next ? "✕ 戻す" : "⛶ 全画面";
       }
       requestAnimationFrame(() => {
         resizeActiveCharts();
@@ -1952,7 +2152,7 @@
       const btn = document.getElementById("btnCleanChart");
       if (btn) {
         btn.classList.toggle("active", state.cleanChart);
-        btn.textContent = state.cleanChart ? "✨ 通常に戻す" : "✨ 線スッキリ";
+        btn.textContent = state.cleanChart ? "✨ 線を表示" : "✨ 線スッキリ";
       }
       showToast(state.cleanChart ? "✨ 補助線を一時OFFにしてローソク足をくっきり表示しました" : "補助線の表示を元に戻しました");
     }
@@ -2082,21 +2282,21 @@
 
       const commonOpts = {
         layout: {
-          background: { type: "solid", color: "#111a2a" },
-          textColor: "#cbd5e1",
-          fontSize: 12,
+          background: { type: "solid", color: "#0c1422" },
+          textColor: "#e2e8f0",
+          fontSize: 12.5,
           fontFamily: "'Inter', 'Noto Sans JP', sans-serif",
         },
         grid: {
-          vertLines: { color: "rgba(37, 52, 77, 0.30)" },
-          horzLines: { color: "rgba(37, 52, 77, 0.30)" },
+          vertLines: { color: "rgba(148, 163, 184, 0.08)" },
+          horzLines: { color: "rgba(148, 163, 184, 0.08)" },
         },
         crosshair: {
           mode: LightweightCharts.CrosshairMode.Normal,
-          vertLine: { color: "rgba(56, 189, 248, 0.55)", labelBackgroundColor: "#1e3a5f" },
-          horzLine: { color: "rgba(56, 189, 248, 0.55)", labelBackgroundColor: "#1e3a5f" },
+          vertLine: { color: "rgba(56, 189, 248, 0.6)", labelBackgroundColor: "#1e3a5f" },
+          horzLine: { color: "rgba(56, 189, 248, 0.6)", labelBackgroundColor: "#1e3a5f" },
         },
-        rightPriceScale: { borderColor: "#25344d", minimumWidth: 76 },
+        rightPriceScale: { borderColor: "#25344d", minimumWidth: 78 },
         handleScroll: { vertTouchDrag: false },
         handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: { time: true, price: true } },
       };
@@ -2143,15 +2343,15 @@
       const seriesMap = {
         candle: candleSeries,
         volume: volSeries,
-        bbMid: makeLine("bb_mid", "rgba(148, 163, 184, 0.72)", 1.1),
-        bbU1: makeLine("bb_u1", "rgba(34, 211, 238, 0.24)", 1.0, LightweightCharts.LineStyle.Dotted),
-        bbL1: makeLine("bb_l1", "rgba(34, 211, 238, 0.24)", 1.0, LightweightCharts.LineStyle.Dotted),
-        bbU2: makeLine("bb_u2", "rgba(34, 211, 238, 0.72)", 1.2, LightweightCharts.LineStyle.Dashed),
-        bbL2: makeLine("bb_l2", "rgba(34, 211, 238, 0.72)", 1.2, LightweightCharts.LineStyle.Dashed),
-        ma5: isDaily ? makeLine("ma5", "#facc15", 1.6) : null,
-        ma25: isDaily ? makeLine("ma25", "#c084fc", 1.6) : null,
-        ma75: isDaily ? makeLine("ma75", "#38bdf8", 1.6) : null,
-        vwap: !isDaily ? makeLine("vwap", "#fb923c", 2.0, LightweightCharts.LineStyle.Solid, true) : null,
+        bbMid: makeLine("bb_mid", "rgba(148, 163, 184, 0.58)", 1.1),
+        bbU1: makeLine("bb_u1", "rgba(34, 211, 238, 0.16)", 1.0, LightweightCharts.LineStyle.Dotted),
+        bbL1: makeLine("bb_l1", "rgba(34, 211, 238, 0.16)", 1.0, LightweightCharts.LineStyle.Dotted),
+        bbU2: makeLine("bb_u2", "rgba(34, 211, 238, 0.65)", 1.2, LightweightCharts.LineStyle.Dashed),
+        bbL2: makeLine("bb_l2", "rgba(34, 211, 238, 0.65)", 1.2, LightweightCharts.LineStyle.Dashed),
+        ma5: isDaily ? makeLine("ma5", "#facc15", 1.7) : null,
+        ma25: isDaily ? makeLine("ma25", "#c084fc", 1.7) : null,
+        ma75: isDaily ? makeLine("ma75", "#38bdf8", 1.7) : null,
+        vwap: !isDaily ? makeLine("vwap", "#fb923c", 2.1, LightweightCharts.LineStyle.Solid, true) : null,
       };
 
       let subChart = null;
@@ -2338,7 +2538,7 @@
       seriesMap.volume?.applyOptions({ visible: !!ind.volume });
 
       seriesMap.candle.priceScale().applyOptions({
-        scaleMargins: ind.volume ? { top: 0.10, bottom: 0.22 } : { top: 0.10, bottom: 0.06 },
+        scaleMargins: ind.volume ? { top: 0.14, bottom: 0.20 } : { top: 0.14, bottom: 0.05 },
       });
 
       ctx.levelLines.forEach(line => { try { seriesMap.candle.removePriceLine(line); } catch {} });
@@ -3685,11 +3885,9 @@
     }
 
     // ===== Events =====
-    document.getElementById("btnToggleSidebar").addEventListener("click", () => {
-      const ws = document.getElementById("workspace");
-      const collapsed = ws.classList.toggle("sidebar-collapsed");
-      document.getElementById("btnToggleSidebar").textContent = collapsed ? "▶ 一覧" : "◀ 一覧";
-    });
+    document.getElementById("btnToggleSidebar").addEventListener("click", toggleStockDrawer);
+    document.getElementById("btnPinSidebar").addEventListener("click", togglePinSidebar);
+    document.getElementById("drawerBackdrop").addEventListener("click", closeStockDrawer);
     document.getElementById("btnRefresh").addEventListener("click", triggerRefresh);
     document.getElementById("btnReport").addEventListener("click", copyLatestReport);
     document.getElementById("btnVol500").addEventListener("click", openVolume500Modal);
@@ -3722,9 +3920,38 @@
     document.getElementById("dateSelect").addEventListener("change", e => loadSnapshot(e.target.value));
     document.getElementById("searchInput").addEventListener("input", e => { state.search = e.target.value; applyFiltersAndRender(true); });
     document.getElementById("sortSelect").addEventListener("change", e => { state.sortBy = e.target.value; applyFiltersAndRender(true); });
-    document.getElementById("btnOpenDrawer").addEventListener("click", () => document.getElementById("sidebar").classList.add("open"));
-    document.getElementById("btnCloseDrawer").addEventListener("click", () => document.getElementById("sidebar").classList.remove("open"));
+    document.getElementById("btnOpenDrawer").addEventListener("click", openStockDrawer);
+    document.getElementById("btnCloseDrawer").addEventListener("click", closeStockDrawer);
     document.querySelectorAll(".modal-backdrop").forEach(m => m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); }));
+
+    // チャートと分析パネルの境界ドラッグで幅を自由調整
+    (() => {
+      const resizer = document.getElementById("paneResizer");
+      if (!resizer) return;
+      let dragging = false;
+      resizer.addEventListener("mousedown", e => {
+        dragging = true;
+        resizer.classList.add("dragging");
+        document.body.style.cursor = "col-resize";
+        e.preventDefault();
+      });
+      window.addEventListener("mousemove", e => {
+        if (!dragging) return;
+        const maxW = Math.min(720, Math.floor(window.innerWidth * 0.56));
+        const newW = Math.max(320, Math.min(maxW, window.innerWidth - e.clientX));
+        state.storyWidth = newW;
+        document.documentElement.style.setProperty("--story-w", `${newW}px`);
+        resizeActiveCharts();
+      });
+      window.addEventListener("mouseup", () => {
+        if (!dragging) return;
+        dragging = false;
+        resizer.classList.remove("dragging");
+        document.body.style.cursor = "";
+        saveLS(LS_KEYS.storyWidth, state.storyWidth);
+        resizeActiveCharts();
+      });
+    })();
 
     document.querySelectorAll("#bandTabs .tab-btn").forEach(btn => btn.addEventListener("click", () => {
       document.querySelectorAll("#bandTabs .tab-btn").forEach(b => b.classList.remove("active"));
@@ -3741,6 +3968,9 @@
     }));
 
     document.addEventListener("keydown", e => {
+      if (e.key === "Escape") {
+        if (document.body.classList.contains("drawer-open")) { closeStockDrawer(); return; }
+      }
       if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
       if (e.key === "Escape") {
         const openModals = ["guideModal", "quizModal", "mindsetModal", "heatmapModal", "playbookModal", "volume500Modal"]
@@ -3775,6 +4005,7 @@
 
     (async () => {
       applyCandleThemeClass();
+      applyLayoutPrefs();
       updatePlaybookBadge();
       const mode = await DataClient.detect();
       if (mode === "local") document.getElementById("btnRefresh").style.display = "inline-flex";
