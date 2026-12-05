@@ -1390,7 +1390,12 @@
       const macroPills = [];
       if (macro.nikkei) {
         const cls = macro.nikkei.change_pct >= 0 ? "up" : "down";
-        macroPills.push(`<span class="pill" title="日経平均 (${macro.nikkei.as_of_date})">日経 <strong class="${cls} num">${fmtSignedPct(macro.nikkei.change_pct)}</strong></span>`);
+        const staleTag = macro.nikkei.is_stale ? `<span class="muted">(${macro.nikkei.as_of_date.slice(5)})</span>` : "";
+        macroPills.push(`<span class="pill" title="日経平均 (${macro.nikkei.as_of_date})">日経${staleTag} <strong class="${cls} num">${fmtSignedPct(macro.nikkei.change_pct)}</strong></span>`);
+      }
+      if (macro.nikkei?.is_stale && macro.topix && !macro.topix.is_stale) {
+        const cls = macro.topix.change_pct >= 0 ? "up" : "down";
+        macroPills.push(`<span class="pill" title="TOPIX ETF (${macro.topix.as_of_date})">TOPIX <strong class="${cls} num">${fmtSignedPct(macro.topix.change_pct)}</strong></span>`);
       }
       if (macro.usdjpy) {
         const dir = macro.usdjpy.change >= 0 ? "円安" : "円高";
@@ -1674,7 +1679,7 @@
               <label class="ind-chip ${state.indicators.vwap && !isDaily ? "on" : ""} ${isDaily ? "disabled" : ""}" onclick="toggleIndicator('vwap')">
                 <span class="dot" style="background:var(--vwap)"></span>VWAP
               </label>
-              <label class="ind-chip ${state.indicators.ma && isDaily ? "on" : ""} ${!isDaily ? "disabled" : ""}" onclick="toggleIndicator('ma')">
+              <label class="ind-chip ${state.indicators.ma ? "on" : ""}" onclick="toggleIndicator('ma')">
                 <span class="dot" style="background:var(--ma5)"></span>移動平均
               </label>
               <label class="ind-chip ${state.indicators.volume ? "on" : ""}" onclick="toggleIndicator('volume')">
@@ -2220,7 +2225,7 @@
         const m = (chip.getAttribute("onclick") || "").match(/toggleIndicator\('(\w+)'\)/);
         if (!m) return;
         const k = m[1];
-        const disabled = (k === "vwap" && isDaily) || (k === "ma" && !isDaily);
+        const disabled = (k === "vwap" && isDaily);
         chip.classList.toggle("on", !!state.indicators[k] && !disabled);
       });
     }
@@ -2348,9 +2353,9 @@
         bbL1: makeLine("bb_l1", "rgba(34, 211, 238, 0.16)", 1.0, LightweightCharts.LineStyle.Dotted),
         bbU2: makeLine("bb_u2", "rgba(34, 211, 238, 0.65)", 1.2, LightweightCharts.LineStyle.Dashed),
         bbL2: makeLine("bb_l2", "rgba(34, 211, 238, 0.65)", 1.2, LightweightCharts.LineStyle.Dashed),
-        ma5: isDaily ? makeLine("ma5", "#facc15", 1.7) : null,
-        ma25: isDaily ? makeLine("ma25", "#c084fc", 1.7) : null,
-        ma75: isDaily ? makeLine("ma75", "#38bdf8", 1.7) : null,
+        ma5: makeLine("ma5", "#facc15", isDaily ? 1.7 : 1.3),
+        ma25: makeLine("ma25", "#c084fc", isDaily ? 1.7 : 1.3),
+        ma75: makeLine("ma75", "#38bdf8", isDaily ? 1.7 : 1.3),
         vwap: !isDaily ? makeLine("vwap", "#fb923c", 2.1, LightweightCharts.LineStyle.Solid, true) : null,
       };
 
@@ -2410,6 +2415,7 @@
           : `<span style="color:var(--vwap)">VWAP:${fmtPrice(d.vwap)}</span><span style="color:var(--bb)">BB:${fmtPrice(d.bb_l2)}〜${fmtPrice(d.bb_u2)}</span>`;
         overlay.innerHTML = `
           ${pinBadge ? `<span class="badge badge-a">📍 ${pinBadge}</span>` : ""}
+          ${d.estimated ? `<span class="badge badge-caution" title="Yahoo無料フィードの寄り付き/大引け欠損を東証公式の日足四本値で整合補完しています">公式日足補完</span>` : ""}
           <span><strong>${lbl}</strong></span>
           <span>始 ${fmtPrice(d.open)}</span>
           <span>高 ${fmtPrice(d.high)}</span>
@@ -2533,7 +2539,7 @@
       const showBB = !!ind.bb && !state.cleanChart;
       const showLevels = !!ind.levels && !state.cleanChart;
       ["bbMid", "bbU1", "bbL1", "bbU2", "bbL2"].forEach(k => seriesMap[k]?.applyOptions({ visible: showBB }));
-      ["ma5", "ma25", "ma75"].forEach(k => seriesMap[k]?.applyOptions({ visible: !!ind.ma && isDaily }));
+      ["ma5", "ma25", "ma75"].forEach(k => seriesMap[k]?.applyOptions({ visible: !!ind.ma }));
       seriesMap.vwap?.applyOptions({ visible: !!ind.vwap && !isDaily });
       seriesMap.volume?.applyOptions({ visible: !!ind.volume });
 
@@ -3380,7 +3386,7 @@
 
       ctx.seriesMap.candle.setData(raw.map((d, i) => i <= idx ? { time: d.time, open: d.open, high: d.high, low: d.low, close: d.close } : { time: d.time }));
       ctx.seriesMap.volume.setData(raw.map((d, i) => i <= idx ? { time: d.time, value: d.volume, color: d.close >= d.open ? col.upSoft : col.downSoft } : { time: d.time }));
-      const lineKeys = [["bbMid", "bb_mid"], ["bbU1", "bb_u1"], ["bbL1", "bb_l1"], ["bbU2", "bb_u2"], ["bbL2", "bb_l2"], ["vwap", "vwap"]];
+      const lineKeys = [["bbMid", "bb_mid"], ["bbU1", "bb_u1"], ["bbL1", "bb_l1"], ["bbU2", "bb_u2"], ["bbL2", "bb_l2"], ["ma5", "ma5"], ["ma25", "ma25"], ["ma75", "ma75"], ["vwap", "vwap"]];
       lineKeys.forEach(([sKey, fKey]) => {
         const s = ctx.seriesMap[sKey];
         if (!s) return;

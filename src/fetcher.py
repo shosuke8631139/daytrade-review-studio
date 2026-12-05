@@ -115,6 +115,15 @@ def _normalize_index_jst(df: pd.DataFrame, is_intraday: bool) -> pd.DataFrame:
     return df
 
 
+def _filter_tse_session(df: pd.DataFrame) -> pd.DataFrame:
+    """東証の立会時間（09:00〜11:30、12:30〜15:30）のバーのみを残す。"""
+    if df.empty:
+        return df
+    hm = df.index.strftime("%H:%M")
+    mask = ((hm >= "09:00") & (hm <= "11:30")) | ((hm >= "12:30") & (hm <= "15:30"))
+    return df.loc[mask].copy()
+
+
 def _save_and_merge_csv(df: pd.DataFrame, path: Path, is_intraday: bool) -> pd.DataFrame:
     """既存CSVとマージして保存し、過去の5分足・日足データをローカルに蓄積する。"""
     if df.empty:
@@ -199,6 +208,7 @@ def fetch_all_market_data(
                 interval="5m",
                 group_by="ticker",
                 auto_adjust=False,
+                prepost=True,
                 threads=True,
                 progress=False,
             )
@@ -207,6 +217,7 @@ def fetch_all_market_data(
                 code = t.replace(".T", "")
                 df = _extract_ticker_df(dl, t, single=single)
                 df = _normalize_index_jst(df, is_intraday=True)
+                df = _filter_tse_session(df)
                 if df.empty:
                     continue
                 saved = _save_and_merge_csv(df, INTRADAY_DIR / f"{code}.csv", is_intraday=True)
@@ -248,6 +259,7 @@ def fetch_intraday_1m_data(
                 interval="1m",
                 group_by="ticker",
                 auto_adjust=False,
+                prepost=True,
                 threads=True,
                 progress=False,
             )
@@ -256,6 +268,7 @@ def fetch_intraday_1m_data(
                 code = t.replace(".T", "")
                 df = _extract_ticker_df(dl, t, single=single)
                 df = _normalize_index_jst(df, is_intraday=True)
+                df = _filter_tse_session(df)
                 if df.empty:
                     # 取得失敗時はローカルキャッシュがあればフォールバック
                     cache_path = INTRADAY_1M_DIR / f"{code}.csv"

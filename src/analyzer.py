@@ -104,11 +104,158 @@ def _add_common_technicals(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _reconcile_intraday_with_daily(
+    intraday_df: pd.DataFrame,
+    trade_date: str,
+    daily_o: float,
+    daily_h: float,
+    daily_l: float,
+    daily_c: float,
+    daily_v: float,
+) -> pd.DataFrame:
+    """
+    Yahoo Finance無料フィード特有の東証9:00〜9:04寄り付き欠損・15:30大引け欠損を、
+    東証公式の日足四本値（始値・高値・安値・終値・総出来高）と100%整合するよう補完する。
+    補完したバーには Estimated=True フラグを付与して画面上でも明示する。
+    """
+    if intraday_df is None or intraday_df.empty:
+        return pd.DataFrame()
+
+    df = intraday_df.copy()
+    if "Estimated" not in df.columns:
+        df["Estimated"] = False
+    date_mask = df.index.strftime("%Y-%m-%d") == trade_date
+    day_df = df.loc[date_mask].copy()
+    if day_df.empty:
+        return df
+
+    other_df = df.loc[~date_mask].copy()
+    tz = day_df.index.tz
+
+    # 1) 出来高0かつ4本同値の不完全な先頭(09:00〜09:04) / 末尾(15:30)ダミーバーを一旦分離
+    real_bars = day_df.copy()
+    ts_open = pd.Timestamp(f"{trade_date} 09:00:00", tz=tz)
+    ts_close = pd.Timestamp(f"{trade_date} 15:30:00", tz=tz)
+
+    # 先頭の出来高0ダミー(09:00〜09:04の横線)は補完対象として取り除く
+    while len(real_bars) > 1:
+        r0 = real_bars.iloc[0]
+        hm0 = real_bars.index[0].strftime("%H:%M")
+        is_flat_v0 = (float(r0["Volume"]) == 0.0) and (abs(float(r0["High"]) - float(r0["Low"])) < 1e-6)
+        if hm0 <= "09:04" and is_flat_v0:
+            real_bars = real_bars.iloc[1:]
+        else:
+            break
+
+    # 末尾の15:30出来高0バーは一旦除いて後で公式終値と正確に再接続
+    if len(real_bars) > 1 and real_bars.index[-1].strftime("%H:%M") == "15:30" and float(real_bars.iloc[-1]["Volume"]) == 0.0:
+        real_bars = real_bars.iloc[:-1]
+
+    if real_bars.empty:
+        return df
+
+    cur_first_hm = real_bars.index[0].strftime("%H:%M")
+    cur_first_open = float(real_bars.iloc[0]["Open"])
+    cur_last_hm = real_bars.index[-1].strftime("%H:%M")
+    cur_last_close = float(real_bars.iloc[-1]["Close"])
+    real_high = float(real_bars["High"].max())
+    real_low = float(real_bars["Low"].min())
+    real_vol = float(real_bars["Volume"].sum())
+
+    need_open_bar = (cur_first_hm > "09:00") or (abs(cur_first_open - daily_o) > 0.05)
+    need_close_bar = (cur_last_hm < "15:30") or (abs(cur_last_close - daily_c) > 0.05)
+
+    missing_vol = max(0.0, float(daily_v) - real_vol)
+    if need_open_bar and need_close_bar:
+        open_vol = round(missing_vol * 0.6)
+        close_vol = round(missing_vol * 0.4)
+    elif need_open_bar:
+        open_vol = round(missing_vol)
+        close_vol = 0.0
+    elif need_close_bar:
+        open_vol = 0.0
+        close_vol = round(missing_vol)
+    else:
+        open_vol = 0.0
+        close_vol = 0.0
+
+    added_rows = []
+    if need_open_bar and ts_open not in real_bars.index:
+        o_bar_o = float(daily_o)
+        o_bar_c = float(cur_first_open)
+        o_bar_h = max(o_bar_o, o_bar_c, float(daily_h) if daily_h > real_high else o_bar_o)
+        o_bar_l = min(o_bar_o, o_bar_c, float(daily_l) if daily_l < real_low else o_bar_o)
+        added_rows.append(
+            (
+                ts_open,
+                {
+                    "Open": o_bar_o,
+                    "High": o_bar_h,
+                    "Low": o_bar_l,
+                    "Close": o_bar_c,
+                    "Volume": open_vol,
+                    "Estimated": True,
+                },
+            )
+        )
+        real_high = max(real_high, o_bar_h)
+        real_low = min(real_low, o_bar_l)
+    elif need_open_bar and ts_open in real_bars.index:
+        # 既に09:00があるが始値がズレている場合は始値・高値・安値を公式値へ整合
+        real_bars.loc[ts_open, "Open"] = float(daily_o)
+        real_bars.loc[ts_open, "High"] = max(float(real_bars.loc[ts_open, "High"]), float(daily_o), float(daily_h) if daily_h > real_high else float(daily_o))
+        real_bars.loc[ts_open, "Low"] = min(float(real_bars.loc[ts_open, "Low"]), float(daily_o), float(daily_l) if daily_l < real_low else float(daily_o))
+        real_bars.loc[ts_open, "Volume"] = float(real_bars.loc[ts_open, "Volume"]) + open_vol
+        real_bars.loc[ts_open, "Estimated"] = True
+        real_high = max(real_high, float(real_bars.loc[ts_open, "High"]))
+        real_low = min(real_low, float(real_bars.loc[ts_open, "Low"]))
+
+    if need_close_bar and ts_close not in real_bars.index:
+        c_bar_o = float(cur_last_close)
+        c_bar_c = float(daily_c)
+        c_bar_h = max(c_bar_o, c_bar_c, float(daily_h) if daily_h > real_high else c_bar_c)
+        c_bar_l = min(c_bar_o, c_bar_c, float(daily_l) if daily_l < real_low else c_bar_c)
+        added_rows.append(
+            (
+                ts_close,
+                {
+                    "Open": c_bar_o,
+                    "High": c_bar_h,
+                    "Low": c_bar_l,
+                    "Close": c_bar_c,
+                    "Volume": close_vol,
+                    "Estimated": True,
+                },
+            )
+        )
+    elif need_close_bar and ts_close in real_bars.index:
+        real_bars.loc[ts_close, "Close"] = float(daily_c)
+        real_bars.loc[ts_close, "High"] = max(float(real_bars.loc[ts_close, "High"]), float(daily_c))
+        real_bars.loc[ts_close, "Low"] = min(float(real_bars.loc[ts_close, "Low"]), float(daily_c))
+        real_bars.loc[ts_close, "Volume"] = float(real_bars.loc[ts_close, "Volume"]) + close_vol
+        real_bars.loc[ts_close, "Estimated"] = True
+
+    if added_rows:
+        add_df = pd.DataFrame([r[1] for r in added_rows], index=pd.DatetimeIndex([r[0] for r in added_rows]))
+        rebuilt_day = pd.concat([real_bars, add_df])
+    else:
+        rebuilt_day = real_bars
+    rebuilt_day = rebuilt_day[~rebuilt_day.index.duplicated(keep="last")].sort_index()
+
+    merged = pd.concat([other_df, rebuilt_day])
+    merged = merged[~merged.index.duplicated(keep="last")].sort_index()
+    merged["Estimated"] = merged["Estimated"].fillna(False).astype(bool)
+    return merged
+
+
 def _calc_intraday_indicators(intraday_df: pd.DataFrame) -> pd.DataFrame:
-    """複数日連結のまま5分足BB(20)・RSI(14)・MACDと、日別リセットVWAPを計算する。"""
+    """複数日連結のまま5分足/1分足のMA・BB(20)・RSI(14)・MACDと、日別リセットVWAPを計算する。"""
     if intraday_df is None or intraday_df.empty:
         return pd.DataFrame()
     df = _add_common_technicals(intraday_df)
+    df["MA5"] = df["Close"].rolling(5).mean()
+    df["MA25"] = df["Close"].rolling(25).mean()
+    df["MA75"] = df["Close"].rolling(75).mean()
     df["date_str"] = df.index.strftime("%Y-%m-%d")
     tp = (df["High"] + df["Low"] + df["Close"]) / 3.0
     df["tp_vol"] = tp * df["Volume"]
@@ -934,6 +1081,7 @@ def _summarize_macro(macro_map: Optional[Dict[str, pd.DataFrame]], market_date: 
             "change": round(chg, 2) if key == "usdjpy" else round(chg, 1),
             "change_pct": round(chg_pct, 2),
             "as_of_date": as_of,
+            "is_stale": (not spec["is_overnight"]) and (as_of < market_date),
             "is_overnight": spec["is_overnight"],
             "unit": spec["unit"],
         }
@@ -1080,9 +1228,13 @@ def analyze_all_stocks(
         high_20d = float(recent_20["High"].max())
         low_20d = float(recent_20["Low"].min())
 
-        # 5分足処理（BB・RSI・MACD・VWAP込み）
+        # 5分足処理（日足公式値で9:00/15:30を整合補完した上でMA・BB・RSI・MACD・VWAP算出）
         intra_raw = intraday_map.get(code)
-        intra_ind = _calc_intraday_indicators(intra_raw) if intra_raw is not None and not intra_raw.empty else pd.DataFrame()
+        if intra_raw is not None and not intra_raw.empty:
+            intra_reconciled = _reconcile_intraday_with_daily(intra_raw, trade_date, o, h, l, c, v)
+            intra_ind = _calc_intraday_indicators(intra_reconciled)
+        else:
+            intra_ind = pd.DataFrame()
 
         today_5m = pd.DataFrame()
         intraday_chart_records: List[Dict[str, Any]] = []
@@ -1106,6 +1258,9 @@ def analyze_all_stocks(
                         "close": _round_price(row["Close"]),
                         "volume": int(row["Volume"]),
                         "vwap": _round_price(row["VWAP"]),
+                        "ma5": _round_price(row["MA5"]),
+                        "ma25": _round_price(row["MA25"]),
+                        "ma75": _round_price(row["MA75"]),
                         "bb_mid": _round_price(row["BB_MID"]),
                         "bb_u1": _round_price(row["BB_U1"]),
                         "bb_l1": _round_price(row["BB_L1"]),
@@ -1115,6 +1270,7 @@ def analyze_all_stocks(
                         "macd": _round_num(row["MACD"], 2),
                         "macd_signal": _round_num(row["MACD_SIGNAL"], 2),
                         "macd_hist": _round_num(row["MACD_HIST"], 2),
+                        "estimated": bool(row.get("Estimated", False)),
                     }
                 )
 
@@ -1122,11 +1278,12 @@ def analyze_all_stocks(
         intraday_timeline = _build_intraday_timeline(today_5m, prev_c)
         daily_timeline = _build_daily_timeline(df.tail(90))
 
-        # 1分足処理（当日分のみ軽量JSONとして別ファイル出力・初期ロード軽量化）
+        # 1分足処理（日足公式値で9:00/15:30を整合補完し当日分を銘柄別軽量JSON出力）
         intraday_1m_records: List[Dict[str, Any]] = []
         raw_1m = intraday_1m_map.get(code) if intraday_1m_map else None
         if raw_1m is not None and not raw_1m.empty:
-            ind_1m = _calc_intraday_indicators(raw_1m)
+            reconciled_1m = _reconcile_intraday_with_daily(raw_1m, trade_date, o, h, l, c, v)
+            ind_1m = _calc_intraday_indicators(reconciled_1m)
             if not ind_1m.empty:
                 dates_1m = sorted(ind_1m["date_str"].unique())
                 target_1m_date = trade_date if trade_date in dates_1m else dates_1m[-1]
@@ -1144,6 +1301,9 @@ def analyze_all_stocks(
                             "close": _round_price(row["Close"]),
                             "volume": int(row["Volume"]),
                             "vwap": _round_price(row["VWAP"]),
+                            "ma5": _round_price(row["MA5"]),
+                            "ma25": _round_price(row["MA25"]),
+                            "ma75": _round_price(row["MA75"]),
                             "bb_mid": _round_price(row["BB_MID"]),
                             "bb_u1": _round_price(row["BB_U1"]),
                             "bb_l1": _round_price(row["BB_L1"]),
@@ -1153,6 +1313,7 @@ def analyze_all_stocks(
                             "macd": _round_num(row["MACD"], 2),
                             "macd_signal": _round_num(row["MACD_SIGNAL"], 2),
                             "macd_hist": _round_num(row["MACD_HIST"], 2),
+                            "estimated": bool(row.get("Estimated", False)),
                         }
                     )
                 if intraday_1m_records:
