@@ -1367,10 +1367,20 @@
       document.body.classList.add("drawer-open");
       setTimeout(() => document.getElementById("searchInput")?.focus(), 140);
     }
-    function switchQuickBand(band) {
+    async function switchQuickBand(band) {
       state.bandFilter = band;
       document.querySelectorAll("#bandTabs .tab-btn").forEach(b => b.classList.toggle("active", b.dataset.band === band));
       document.querySelectorAll("#qsGroups .qs-gbtn").forEach(b => b.classList.toggle("active", b.dataset.band === band));
+      if (band === "PICK50" && state.snapshot && !state.snapshot.stocks.some(x => x.is_pick50)) {
+        const dateSel = document.getElementById("dateSelect");
+        const latestDate = dateSel?.options?.[0]?.value || "";
+        if (latestDate && dateSel.value !== latestDate) {
+          dateSel.value = latestDate;
+          await loadSnapshot(latestDate);
+          showToast(`最新日（${latestDate}）の厳選50銘柄を表示しました`);
+          return;
+        }
+      }
       applyFiltersAndRender(false);
     }
     function scrollQuickStrip(dx) {
@@ -1497,7 +1507,13 @@
     function syncUrlParams() {
       if (!state.selectedCode) return;
       const params = new URLSearchParams(window.location.search);
-      if (state.snapshot?.market_date) params.set("date", state.snapshot.market_date);
+      const dateSel = document.getElementById("dateSelect");
+      const latestDate = dateSel?.options?.[0]?.value || "";
+      if (state.snapshot?.market_date && state.snapshot.market_date !== latestDate) {
+        params.set("date", state.snapshot.market_date);
+      } else {
+        params.delete("date");
+      }
       params.set("code", state.selectedCode);
       params.set("mode", state.chartMode);
       try { history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`); } catch {}
