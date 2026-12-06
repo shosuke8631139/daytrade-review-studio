@@ -274,12 +274,104 @@
       position: fixed;
       inset: 0;
       z-index: 54;
-      background: rgba(5, 9, 16, 0.56);
-      backdrop-filter: blur(2px);
+      background: transparent;
     }
     body.drawer-open:not(.sidebar-pinned) .drawer-backdrop {
       display: block;
     }
+
+    /* ===== Smooth Quick Group & Stock Strip (暗幕なし・1クリックで次々チャート切替!) ===== */
+    .quick-strip {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      background: #0e1624;
+      border-bottom: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .qs-groups {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      flex-shrink: 0;
+      padding-right: 6px;
+      border-right: 1px solid var(--border);
+    }
+    .qs-gbtn {
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      border-radius: 7px;
+      padding: 3px 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      font-family: inherit;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+    }
+    .qs-gbtn:hover { background: var(--bg-hover); color: #fff; border-color: var(--accent); }
+    .qs-gbtn.active { background: #1d3557; border-color: var(--accent); color: #fff; }
+    .qs-gbtn.g-pick50.active { background: rgba(244, 63, 94, 0.28); border-color: #fb7185; color: #ffe4e6; }
+    .qs-gbtn.g-main.active { background: rgba(250, 204, 21, 0.24); border-color: #facc15; color: #fef08a; }
+    .qs-gbtn.g-sub.active { background: rgba(34, 211, 238, 0.24); border-color: #22d3ee; color: #cffafe; }
+    .qs-gbtn.g-tse.active { background: rgba(251, 146, 60, 0.25); border-color: #fb923c; color: #ffedd5; }
+
+    .qs-scroll-btn {
+      flex-shrink: 0;
+      width: 24px;
+      height: 26px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: #cbd5e1;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      padding: 0;
+    }
+    .qs-scroll-btn:hover { border-color: var(--accent); color: #fff; background: var(--bg-hover); }
+
+    .qs-stocks {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 1px 0;
+    }
+    .qs-stocks::-webkit-scrollbar { display: none; }
+    .qs-chip {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: #dbe6f5;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      font-family: inherit;
+      transition: background 0.1s, border-color 0.1s, transform 0.08s;
+    }
+    .qs-chip:hover { background: var(--bg-hover); border-color: var(--accent); color: #fff; }
+    .qs-chip.active {
+      background: linear-gradient(135deg, rgba(2, 132, 199, 0.38), rgba(37, 99, 235, 0.34));
+      border-color: var(--accent);
+      color: #fff;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+    .qs-chip .qs-code { font-size: 10.5px; color: var(--text-muted); }
+    .qs-chip.active .qs-code { color: #bae6fd; }
 
     /* Slide-over Stock Picker Drawer (Pin時は左固定ペイン) */
     .sidebar {
@@ -880,8 +972,7 @@
 <body>
   <header>
     <div class="brand">
-      <button class="btn btn-primary" id="btnToggleSidebar" title="銘柄一覧を開いて選択（クリックで自動で閉じてチャートへ飛びます）">📋 銘柄を選ぶ</button>
-      <button class="btn btn-heatmap" id="btnQuickPick50" onclick="openPick50Drawer()" title="普段のデイトレ向き厳選50銘柄（別枠）をすぐ開く">🔥 厳選50</button>
+      <button class="btn btn-ghost" id="btnToggleSidebar" title="検索・並び替え・詳細フィルタを開く">🔍 一覧・検索</button>
       <div class="brand-icon">株</div>
       <h1>日本株デイトレ振り返りスタジオ</h1>
     </div>
@@ -907,6 +998,20 @@
       <span id="progressPct" class="num">0%</span>
     </div>
     <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+  </div>
+
+  <!-- 暗幕なし・1クリックでグループ＆銘柄をサクサク切替できるクイックバー -->
+  <div class="quick-strip" id="quickStrip">
+    <div class="qs-groups" id="qsGroups">
+      <button class="qs-gbtn g-pick50" data-band="PICK50" onclick="switchQuickBand('PICK50')">🔥 厳選50</button>
+      <button class="qs-gbtn g-main" data-band="MAIN" onclick="switchQuickBand('MAIN')">👑 メイン</button>
+      <button class="qs-gbtn g-sub" data-band="SUB" onclick="switchQuickBand('SUB')">⚡ 別枠</button>
+      <button class="qs-gbtn g-tse" data-band="TSE" onclick="switchQuickBand('TSE')">🏆 東証</button>
+      <button class="qs-gbtn active" data-band="ALL" onclick="switchQuickBand('ALL')">全銘柄</button>
+    </div>
+    <button class="qs-scroll-btn" onclick="scrollQuickStrip(-320)" title="左へスクロール">◀</button>
+    <div class="qs-stocks" id="qsStocks"></div>
+    <button class="qs-scroll-btn" onclick="scrollQuickStrip(320)" title="右へスクロール">▶</button>
   </div>
 
   <div class="mobile-bar" id="mobileBar">
@@ -1262,11 +1367,33 @@
       document.body.classList.add("drawer-open");
       setTimeout(() => document.getElementById("searchInput")?.focus(), 140);
     }
-    function openPick50Drawer() {
-      state.bandFilter = "PICK50";
-      document.querySelectorAll("#bandTabs .tab-btn").forEach(b => b.classList.toggle("active", b.dataset.band === "PICK50"));
-      applyFiltersAndRender(true);
-      if (!state.sidebarPinned) document.body.classList.add("drawer-open");
+    function switchQuickBand(band) {
+      state.bandFilter = band;
+      document.querySelectorAll("#bandTabs .tab-btn").forEach(b => b.classList.toggle("active", b.dataset.band === band));
+      document.querySelectorAll("#qsGroups .qs-gbtn").forEach(b => b.classList.toggle("active", b.dataset.band === band));
+      applyFiltersAndRender(false);
+    }
+    function scrollQuickStrip(dx) {
+      const el = document.getElementById("qsStocks");
+      if (el) el.scrollBy({ left: dx, behavior: "smooth" });
+    }
+    function renderQuickStrip() {
+      document.querySelectorAll("#qsGroups .qs-gbtn").forEach(b => b.classList.toggle("active", b.dataset.band === state.bandFilter));
+      const box = document.getElementById("qsStocks");
+      if (!box) return;
+      box.innerHTML = state.filtered.map((st, idx) => {
+        const cls = st.change_pct >= 0 ? "up" : "down";
+        const active = st.code === state.selectedCode ? "active" : "";
+        return `
+          <button class="qs-chip ${active}" data-code="${st.code}" onclick="selectStock('${st.code}', false)" title="${st.code} ${st.name} (${st.sector}) 終値${fmtPrice(st.close)} / 値幅${st.range_pct.toFixed(1)}% / 代金${fmtOku(st.turnover_oku)}">
+            <span class="qs-code num">${idx + 1}.</span>
+            <span>${st.name}</span>
+            <span class="${cls} num" style="font-size:11px;">${fmtSignedPct(st.change_pct)}</span>
+          </button>
+        `;
+      }).join("");
+      const activeChip = box.querySelector(".qs-chip.active");
+      if (activeChip) activeChip.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
     }
     function closeStockDrawer() {
       document.body.classList.remove("drawer-open");
@@ -1436,7 +1563,12 @@
       const drawerBtn = document.getElementById("btnOpenDrawer");
       if (drawerBtn) drawerBtn.textContent = `📋 銘柄 (${data.stocks.length})`;
       const topPickBtn = document.getElementById("btnToggleSidebar");
-      if (topPickBtn) topPickBtn.textContent = `📋 銘柄を選ぶ (${data.stocks.length})`;
+      if (topPickBtn) topPickBtn.textContent = `🔍 一覧・検索 (${data.stocks.length})`;
+      const qsG = document.getElementById("qsGroups");
+      if (qsG) {
+        const m = { PICK50: `🔥 厳選(${pick50Cnt})`, MAIN: `👑 メイン(${mainCnt})`, SUB: `⚡ 別枠(${subCnt})`, TSE: `🏆 東証(${tseCnt})`, ALL: `全${data.stocks.length}` };
+        qsG.querySelectorAll(".qs-gbtn").forEach(b => { if (m[b.dataset.band]) b.textContent = m[b.dataset.band]; });
+      }
       renderHeaderSummary();
       renderMoodAndSectors();
       if (initialCode) state.selectedCode = initialCode;
@@ -1535,6 +1667,7 @@
 
       state.filtered = list;
       renderStockList();
+      renderQuickStrip();
 
       if (!list.length) {
         document.getElementById("chartStage").innerHTML = `<div style="margin:auto;text-align:center;"><h3>条件に合う銘柄がありません</h3><p class="muted">絞り込み条件を解除してみてください。</p></div>`;
@@ -1594,13 +1727,16 @@
       syncUrlParams();
 
       document.querySelectorAll(".stock-item").forEach(el => el.classList.toggle("active", el.dataset.code === code));
+      document.querySelectorAll("#qsStocks .qs-chip").forEach(el => el.classList.toggle("active", el.dataset.code === code));
+      const activeChip = document.querySelector("#qsStocks .qs-chip.active");
+      if (activeChip) activeChip.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
 
       const mInfo = document.getElementById("mobileSelectedInfo");
       if (mInfo) {
         const cls = st.change_pct >= 0 ? "up" : "down";
         mInfo.innerHTML = `${st.code} ${st.name} <span class="${cls} num">${fmtPrice(st.close)} (${fmtSignedPct(st.change_pct)})</span>`;
       }
-      if (fromList) closeStockDrawer();
+      if (fromList && window.innerWidth <= 1080) closeStockDrawer();
 
       renderChartStage(st);
       renderStoryPane(st);
@@ -4076,6 +4212,13 @@
       document.querySelectorAll("#bandTabs .tab-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active"); state.bandFilter = btn.dataset.band; applyFiltersAndRender(true);
     }));
+    // クイック銘柄バー上でのマウスホイールを横スクロールに変換
+    document.getElementById("qsStocks")?.addEventListener("wheel", e => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        e.currentTarget.scrollLeft += e.deltaY;
+      }
+    }, { passive: false });
     document.querySelectorAll("#signalTabs .tab-btn").forEach(btn => btn.addEventListener("click", () => {
       document.querySelectorAll("#signalTabs .tab-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active"); state.sigFilter = btn.dataset.sig; applyFiltersAndRender(true);
