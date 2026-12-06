@@ -2347,12 +2347,55 @@
         return;
       }
 
+      const formatCrosshairTime = (t) => {
+        if (typeof t === "number") {
+          const d = new Date(t * 1000);
+          const mo = String(d.getUTCMonth() + 1).padStart(2, "0");
+          const da = String(d.getUTCDate()).padStart(2, "0");
+          const hh = String(d.getUTCHours()).padStart(2, "0");
+          const mm = String(d.getUTCMinutes()).padStart(2, "0");
+          return `${mo}/${da} ${hh}:${mm}`;
+        }
+        if (typeof t === "string") return t.replace(/-/g, "/");
+        if (t && typeof t === "object" && t.year) {
+          return `${t.year}/${String(t.month).padStart(2, "0")}/${String(t.day).padStart(2, "0")}`;
+        }
+        return "";
+      };
+
+      const formatTickMark = (t, tickMarkType) => {
+        if (typeof t === "number") {
+          const d = new Date(t * 1000);
+          const mo = d.getUTCMonth() + 1;
+          const da = d.getUTCDate();
+          const hh = String(d.getUTCHours()).padStart(2, "0");
+          const mm = String(d.getUTCMinutes()).padStart(2, "0");
+          if (tickMarkType <= 2 || (hh === "09" && mm === "00")) {
+            return `${mo}/${da} ${hh}:${mm}`;
+          }
+          return `${hh}:${mm}`;
+        }
+        if (typeof t === "string") {
+          const parts = t.split("-");
+          if (parts.length === 3) return `${Number(parts[1])}/${Number(parts[2])}`;
+          return t;
+        }
+        if (t && typeof t === "object" && t.year) {
+          return tickMarkType === 0 ? `${t.year}/${t.month}` : `${t.month}/${t.day}`;
+        }
+        return "";
+      };
+
       const commonOpts = {
         layout: {
           background: { type: "solid", color: "#0c1422" },
           textColor: "#e2e8f0",
           fontSize: 12.5,
           fontFamily: "'Inter', 'Noto Sans JP', sans-serif",
+        },
+        localization: {
+          locale: "ja-JP",
+          timeFormatter: formatCrosshairTime,
         },
         grid: {
           vertLines: { color: "rgba(148, 163, 184, 0.08)" },
@@ -2368,19 +2411,24 @@
         handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: { time: true, price: true } },
       };
 
+      const sharedTimeScaleOpts = {
+        borderColor: "#334869",
+        borderVisible: true,
+        ticksVisible: true,
+        visible: true,
+        timeVisible: !isDaily,
+        secondsVisible: false,
+        rightOffset: 4,
+        minBarSpacing: is1m ? 1.2 : 3,
+        barSpacing: is1m ? 6 : (isDaily ? 9 : 11),
+        tickMarkFormatter: formatTickMark,
+      };
+
       const mainChart = LightweightCharts.createChart(mainEl, {
         ...commonOpts,
         width: mainEl.clientWidth,
         height: mainEl.clientHeight,
-        timeScale: {
-          borderColor: "#25344d",
-          visible: !showSub,
-          timeVisible: !isDaily,
-          secondsVisible: false,
-          rightOffset: 4,
-          minBarSpacing: is1m ? 1.2 : 3,
-          barSpacing: is1m ? 6 : (isDaily ? 9 : 11),
-        },
+        timeScale: sharedTimeScaleOpts,
       });
 
       const col = getCandleColors();
@@ -2435,7 +2483,7 @@
           ...commonOpts,
           width: subEl.clientWidth,
           height: subEl.clientHeight,
-          timeScale: { borderColor: "#25344d", visible: true, timeVisible: !isDaily, secondsVisible: false, rightOffset: 4, minBarSpacing: is1m ? 1.2 : 3, barSpacing: is1m ? 6 : (isDaily ? 9 : 11) },
+          timeScale: sharedTimeScaleOpts,
         });
         if (state.subMode === "rsi") {
           subTitle.textContent = "📊 RSI(14) — 70超:過熱 / 30以下:売られすぎ";
