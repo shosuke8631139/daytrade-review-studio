@@ -9,6 +9,7 @@ import yfinance as yf
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 CONFIG_PATH = BASE_DIR / "config" / "watchlist.csv"
+PICK50_PATH = BASE_DIR / "config" / "daytrade_pick50.csv"
 DATA_DIR = BASE_DIR / "data"
 DAILY_DIR = DATA_DIR / "daily"
 INTRADAY_DIR = DATA_DIR / "intraday"
@@ -64,6 +65,13 @@ def load_watchlist(path: Path = CONFIG_PATH) -> List[Dict[str, str]]:
             }
         )
     return rows
+
+
+def load_pick50(path: Path = PICK50_PATH) -> List[Dict[str, str]]:
+    """普段のデイトレ向き厳選50銘柄（別枠リスト）を読み込む。"""
+    if not path.exists():
+        return []
+    return load_watchlist(path)
 
 
 def _extract_ticker_df(downloaded: pd.DataFrame, ticker: str, single: bool) -> pd.DataFrame:

@@ -409,6 +409,7 @@
     .badge-main { background: rgba(250, 204, 21, 0.18); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.35); }
     .badge-sub { background: rgba(34, 211, 238, 0.18); color: #67e8f9; border: 1px solid rgba(34, 211, 238, 0.38); }
     .badge-tse { background: rgba(251, 146, 60, 0.18); color: #fdba74; border: 1px solid rgba(251, 146, 60, 0.4); }
+    .badge-pick50 { background: rgba(244, 63, 94, 0.2); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.42); }
     .badge-new { background: rgba(244, 63, 94, 0.18); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.38); }
     .tab-btn-main { color: #fde047; }
     .tab-btn-main.active { background: rgba(250, 204, 21, 0.22); color: #fef08a; }
@@ -416,6 +417,8 @@
     .tab-btn-sub.active { background: rgba(34, 211, 238, 0.22); color: #cffafe; }
     .tab-btn-tse { color: #fdba74; }
     .tab-btn-tse.active { background: rgba(251, 146, 60, 0.24); color: #ffedd5; }
+    .tab-btn-pick50 { color: #fda4af; }
+    .tab-btn-pick50.active { background: rgba(244, 63, 94, 0.26); color: #ffe4e6; }
 
     /* Center Pane: Spacious Scrollable Chart Stage (縦にたっぷり高さを確保してアップダウンをくっきり!) */
     .chart-stage {
@@ -878,6 +881,7 @@
   <header>
     <div class="brand">
       <button class="btn btn-primary" id="btnToggleSidebar" title="銘柄一覧を開いて選択（クリックで自動で閉じてチャートへ飛びます）">📋 銘柄を選ぶ</button>
+      <button class="btn btn-heatmap" id="btnQuickPick50" onclick="openPick50Drawer()" title="普段のデイトレ向き厳選50銘柄（別枠）をすぐ開く">🔥 厳選50</button>
       <div class="brand-icon">株</div>
       <h1>日本株デイトレ振り返りスタジオ</h1>
     </div>
@@ -936,6 +940,7 @@
             <button class="tab-btn tab-btn-tse" data-band="TSE" id="tabTseBtn">🏆東証TOP</button>
             <button class="tab-btn tab-btn-main" data-band="MAIN" id="tabMainBtn">👑メイン</button>
             <button class="tab-btn tab-btn-sub" data-band="SUB" id="tabSubBtn">⚡別枠</button>
+            <button class="tab-btn tab-btn-pick50" data-band="PICK50" id="tabPick50Btn">🔥厳選50</button>
           </div>
           <div class="tab-group">
             <button class="tab-btn active" data-band="ALL" id="tabAllBtn">すべて</button>
@@ -1257,6 +1262,12 @@
       document.body.classList.add("drawer-open");
       setTimeout(() => document.getElementById("searchInput")?.focus(), 140);
     }
+    function openPick50Drawer() {
+      state.bandFilter = "PICK50";
+      document.querySelectorAll("#bandTabs .tab-btn").forEach(b => b.classList.toggle("active", b.dataset.band === "PICK50"));
+      applyFiltersAndRender(true);
+      if (!state.sidebarPinned) document.body.classList.add("drawer-open");
+    }
     function closeStockDrawer() {
       document.body.classList.remove("drawer-open");
     }
@@ -1411,13 +1422,16 @@
       const mainCnt = data.stocks.filter(x => x.is_main).length;
       const subCnt = data.stocks.filter(x => x.is_sub).length;
       const tseCnt = data.stocks.filter(x => x.in_tse_top).length;
+      const pick50Cnt = data.stocks.filter(x => x.is_pick50).length;
       const mainBtn = document.getElementById("tabMainBtn");
       const subBtn = document.getElementById("tabSubBtn");
       const tseBtn = document.getElementById("tabTseBtn");
+      const pick50Btn = document.getElementById("tabPick50Btn");
       const allBtn = document.getElementById("tabAllBtn");
       if (tseBtn) tseBtn.textContent = `🏆東証(${tseCnt})`;
       if (mainBtn) mainBtn.textContent = `👑メイン(${mainCnt})`;
       if (subBtn) subBtn.textContent = `⚡別枠(${subCnt})`;
+      if (pick50Btn) pick50Btn.textContent = `🔥厳選(${pick50Cnt})`;
       if (allBtn) allBtn.textContent = `全${data.stocks.length}`;
       const drawerBtn = document.getElementById("btnOpenDrawer");
       if (drawerBtn) drawerBtn.textContent = `📋 銘柄 (${data.stocks.length})`;
@@ -1488,6 +1502,7 @@
       if (state.bandFilter === "TSE") list = list.filter(x => x.in_tse_top);
       if (state.bandFilter === "MAIN") list = list.filter(x => x.is_main);
       if (state.bandFilter === "SUB") list = list.filter(x => x.is_sub);
+      if (state.bandFilter === "PICK50") list = list.filter(x => x.is_pick50);
       if (state.bandFilter === "A") list = list.filter(x => x.price_band === "A");
       if (state.bandFilter === "B") list = list.filter(x => x.price_band === "B");
       if (state.bandFilter === "FAV") list = list.filter(x => state.favs.has(x.code));
@@ -1552,7 +1567,7 @@
             <div class="si-bottom">
               <div style="display:flex;gap:3px;align-items:center;overflow:hidden;">
                 ${st.tse_rank && st.tse_rank <= 50 ? `<span class="badge badge-tse">🏆東証${st.tse_rank}位</span>` : ""}
-                ${st.is_main ? '<span class="badge badge-main">👑</span>' : st.is_sub ? '<span class="badge badge-sub">⚡</span>' : st.is_dynamic ? '<span class="badge badge-new">🆕</span>' : ""}
+                ${st.is_main ? '<span class="badge badge-main">👑</span>' : st.is_sub ? '<span class="badge badge-sub">⚡</span>' : st.is_pick50 ? '<span class="badge badge-pick50">🔥</span>' : st.is_dynamic ? '<span class="badge badge-new">🆕</span>' : ""}
                 ${bandBadgeHtml(st)}
                 ${signalBadgeHtml(st.primary_signal)}
               </div>
@@ -1625,7 +1640,7 @@
               <span class="${chgCls}" style="font-size:13px;">${fmtSignedPct(st.change_pct)}</span>
             </span>
             ${st.tse_rank ? `<span class="badge badge-tse num">🏆東証${st.tse_rank}位</span>` : ""}
-            ${st.is_main ? '<span class="badge badge-main">👑メイン</span>' : st.is_sub ? '<span class="badge badge-sub">⚡別枠</span>' : st.is_dynamic ? '<span class="badge badge-new">🆕</span>' : ""}
+            ${st.is_main ? '<span class="badge badge-main">👑メイン</span>' : st.is_sub ? '<span class="badge badge-sub">⚡別枠</span>' : st.is_pick50 ? '<span class="badge badge-pick50">🔥厳選50</span>' : st.is_dynamic ? '<span class="badge badge-new">🆕</span>' : ""}
             ${rsBadge}
             ${bandBadgeHtml(st)}
             <span class="badge badge-neutral">${st.sector}</span>
@@ -4071,7 +4086,7 @@
       const urlMode = params.get("mode") || "";
       if (["1m_today", "5m_today", "5m_2d", "daily"].includes(urlMode)) state.chartMode = urlMode;
       const urlBand = (params.get("band") || "").toUpperCase();
-      if (["TSE", "MAIN", "SUB", "ALL", "A", "B", "FAV"].includes(urlBand)) {
+      if (["TSE", "MAIN", "SUB", "PICK50", "ALL", "A", "B", "FAV"].includes(urlBand)) {
         state.bandFilter = urlBand;
         document.querySelectorAll("#bandTabs .tab-btn").forEach(b => b.classList.toggle("active", b.dataset.band === urlBand));
       }

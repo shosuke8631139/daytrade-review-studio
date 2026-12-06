@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 
 from src.analyzer import analyze_all_stocks
-from src.fetcher import BASE_DIR, REPORTS_DIR, SNAPSHOT_DIR, fetch_all_market_data, fetch_intraday_1m_data, fetch_macro_indicators, load_watchlist
+from src.fetcher import BASE_DIR, REPORTS_DIR, SNAPSHOT_DIR, fetch_all_market_data, fetch_intraday_1m_data, fetch_macro_indicators, load_pick50, load_watchlist
 from src.ranking import fetch_tse_turnover_ranking, fetch_tse_volume_top500, merge_watchlist_with_tse_ranking
 from src.reporter import generate_markdown_report
 
@@ -77,6 +77,28 @@ def run_pipeline(progress_callback=None):
     watchlist = merge_watchlist_with_tse_ranking(
         base_watchlist, tse_ranking, top_overall_keep=10, max_under_90man=35
     )
+    # 別枠：普段のデイトレ向き厳選50銘柄を合流（既存と重複する銘柄には is_pick50 フラグのみ付与）
+    pick50_list = load_pick50()
+    by_code = {item["code"]: item for item in watchlist}
+    tse_by_code = {item["code"]: item for item in tse_ranking}
+    for p in pick50_list:
+        code = p["code"]
+        if code in by_code:
+            by_code[code]["is_pick50"] = True
+        else:
+            entry = dict(p)
+            entry["is_pick50"] = True
+            entry["is_dynamic"] = False
+            tse_hit = tse_by_code.get(code)
+            if tse_hit:
+                entry["tse_rank"] = tse_hit["tse_rank"]
+                entry["in_tse_top"] = True
+                entry["tse_turnover_oku"] = tse_hit["tse_turnover_oku"]
+            else:
+                entry["tse_rank"] = None
+                entry["in_tse_top"] = False
+            watchlist.append(entry)
+            by_code[code] = entry
     daily_map, intraday_map, errors = fetch_all_market_data(
         watchlist, progress_callback=progress_callback
     )

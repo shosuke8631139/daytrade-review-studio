@@ -1398,6 +1398,7 @@ def analyze_all_stocks(
                 "tag": item.get("tag", ""),
                 "is_main": item.get("tag", "") == "MAIN",
                 "is_sub": item.get("tag", "") == "SUB",
+                "is_pick50": bool(item.get("is_pick50", False) or item.get("tag", "") == "PICK50"),
                 "tse_rank": item.get("tse_rank"),
                 "in_tse_top": bool(item.get("in_tse_top", False)),
                 "is_dynamic": bool(item.get("is_dynamic", False)),
