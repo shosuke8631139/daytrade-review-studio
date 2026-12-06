@@ -417,15 +417,16 @@
     .tab-btn-tse { color: #fdba74; }
     .tab-btn-tse.active { background: rgba(251, 146, 60, 0.24); color: #ffedd5; }
 
-    /* Center Pane: Spacious Chart Stage (チャートを主役にする超スリム構成!) */
+    /* Center Pane: Spacious Scrollable Chart Stage (縦にたっぷり高さを確保してアップダウンをくっきり!) */
     .chart-stage {
       display: flex;
       flex-direction: column;
       min-width: 0;
       min-height: 0;
-      padding: 6px 8px;
+      padding: 6px 8px 24px;
       gap: 6px;
-      overflow: hidden;
+      overflow-y: auto;
+      overflow-x: hidden;
       background: var(--bg);
     }
 
@@ -476,18 +477,17 @@
     }
     .help-q:hover { background: var(--accent); color: #0b111b; }
 
-    /* Chart Card filling remaining height */
+    /* Chart Card with generous vertical height for clear candle swings */
     .chart-card {
-      flex: 1;
-      min-height: 0;
+      flex: 0 0 auto;
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 6px 8px;
+      padding: 7px 9px;
       display: flex;
       flex-direction: column;
       gap: 5px;
-      overflow: hidden;
+      overflow: visible;
     }
     .chart-toolbar {
       flex-shrink: 0;
@@ -550,12 +550,27 @@
     }
 
     .chart-canvas-wrap {
-      flex: 1;
-      min-height: 260px;
+      flex: 0 0 auto;
+      height: var(--chart-h, 520px);
+      min-height: 360px;
       position: relative;
       border-radius: 8px;
       overflow: hidden;
       border: 1px solid rgba(37, 52, 77, 0.65);
+    }
+    body.chart-fit-screen .chart-stage {
+      overflow: hidden;
+      padding-bottom: 6px;
+    }
+    body.chart-fit-screen .chart-card {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    body.chart-fit-screen .chart-canvas-wrap {
+      flex: 1;
+      height: auto;
+      min-height: 220px;
     }
     #chartContainer { width: 100%; height: 100%; }
 
@@ -627,8 +642,11 @@
       border-color: var(--accent);
       box-shadow: 0 14px 44px rgba(0, 0, 0, 0.72);
       padding: 10px 14px;
+      overflow: hidden;
     }
     body.chart-maximized .chart-canvas-wrap {
+      flex: 1;
+      height: auto;
       min-height: 280px;
     }
     body.chart-maximized #subChartContainer {
@@ -638,13 +656,13 @@
     .subchart-wrap {
       flex-shrink: 0;
       border-top: 1px solid rgba(37, 52, 77, 0.8);
-      padding-top: 4px;
+      padding-top: 5px;
     }
     .subchart-head {
       display: flex; justify-content: space-between; align-items: center;
-      margin-bottom: 2px; font-size: 11px;
+      margin-bottom: 3px; font-size: 11.5px;
     }
-    #subChartContainer { width: 100%; height: 94px; }
+    #subChartContainer { width: 100%; height: 120px; }
 
     /* Right Pane: Same-Eye-Level Story & Analysis Panel (大きな文字でスラスラ読める!) */
     .story-pane {
@@ -746,13 +764,15 @@
     .levels-grid { margin-top: 9px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .level-box {
       background: var(--bg-elev); border: 1px solid var(--border);
-      border-radius: 8px; padding: 8px 10px; font-size: 12.5px;
+      border-radius: 8px; padding: 8px 10px; font-size: 12px;
     }
     .level-box-title { font-weight: 700; margin-bottom: 5px; font-size: 12px; }
     .level-row {
-      display: flex; justify-content: space-between; padding: 3px 0;
+      display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 3px 0;
       border-bottom: 1px dashed rgba(147, 164, 190, 0.16);
     }
+    .level-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .level-row strong { white-space: nowrap; flex-shrink: 0; }
     .level-row:last-child { border-bottom: none; }
 
     .checklist-item {
@@ -1115,6 +1135,7 @@
       storyFont: "dtstudio_story_font_v1",
       storyWidth: "dtstudio_story_width_v1",
       sidebarPin: "dtstudio_sidebar_pin_v1",
+      chartHeight: "dtstudio_chart_height_v1",
     };
     const loadLS = (k, fb) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } };
     const saveLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -1140,6 +1161,7 @@
       storyFont: loadLS(LS_KEYS.storyFont, "lg"), // md | lg | xl (デフォルトを見やすい「大」に！)
       storyWidth: loadLS(LS_KEYS.storyWidth, 460),
       sidebarPinned: loadLS(LS_KEYS.sidebarPin, false),
+      chartHeightMode: loadLS(LS_KEYS.chartHeight, "tall"), // tall(520px) | xtall(680px) | fit(画面内)
       replay: { active: false, idx: 0, timer: null, pos: null, trades: [], passes: 0, entryLine: null },
       defense: { entry: "", stop: "", target: "", clickStep: null },
       hmFilter: "ALL",
@@ -1195,6 +1217,30 @@
         pinBtn.classList.toggle("btn-primary", !!state.sidebarPinned);
         pinBtn.classList.toggle("btn-ghost", !state.sidebarPinned);
       }
+      const hm = state.chartHeightMode || "tall";
+      document.body.classList.toggle("chart-fit-screen", hm === "fit");
+      const hPx = hm === "xtall" ? 680 : 520;
+      document.documentElement.style.setProperty("--chart-h", `${hPx}px`);
+      const hBtn = document.getElementById("btnChartHeight");
+      if (hBtn) {
+        hBtn.textContent = hm === "xtall" ? "↕ 縦:特大(680)" : hm === "fit" ? "↕ 縦:画面内" : "↕ 縦:ゆったり(520)";
+      }
+    }
+
+    function cycleChartHeight() {
+      const order = ["tall", "xtall", "fit"];
+      const next = order[(order.indexOf(state.chartHeightMode || "tall") + 1) % order.length];
+      state.chartHeightMode = next;
+      saveLS(LS_KEYS.chartHeight, next);
+      applyLayoutPrefs();
+      requestAnimationFrame(() => { resizeActiveCharts(); setTimeout(resizeActiveCharts, 80); });
+      showToast(
+        next === "xtall"
+          ? "↕ チャート縦高さ：特大（680px・スクロールでゆったり表示）"
+          : next === "fit"
+          ? "↕ チャート縦高さ：1画面フィット（スクロールなし）"
+          : "↕ チャート縦高さ：ゆったり（520px・おすすめ）"
+      );
     }
 
     function cycleStoryFont() {
@@ -1649,6 +1695,7 @@
                 <button class="chart-tab ${state.subMode === "macd" ? "active" : ""}" onclick="setSubMode('macd')">MACD</button>
                 <button class="chart-tab ${state.subMode === "none" ? "active" : ""}" onclick="setSubMode('none')">下段なし</button>
               </div>
+              <button class="btn btn-ghost" style="padding:3px 7px;font-size:11.5px;" id="btnChartHeight" onclick="cycleChartHeight()" title="チャートの縦サイズを切り替え（ゆったり520px → 特大680px → 画面内フィット）">${state.chartHeightMode === "xtall" ? "↕ 縦:特大(680)" : state.chartHeightMode === "fit" ? "↕ 縦:画面内" : "↕ 縦:ゆったり(520)"}</button>
               <button class="btn btn-ghost" style="padding:3px 7px;font-size:11.5px;" onclick="toggleCandleTheme()" title="陽線・陰線の色を日本式(赤陽線)と米国式(緑陽線)で切替">${state.candleTheme === "us" ? "🇺🇸緑" : "🇯🇵赤"}</button>
               <button class="btn btn-expand ${state.chartMaximized ? "active" : ""}" style="padding:3px 9px;font-size:11.5px;" id="btnChartMax" onclick="toggleChartMaximize()" title="チャートを画面いっぱいに拡大表示 (Fキー)">${state.chartMaximized ? "✕ 戻す" : "⛶ 全画面"}</button>
             </div>
@@ -2330,17 +2377,20 @@
       candleSeries.setData(rawData.map(d => ({ time: d.time, open: d.open, high: d.high, low: d.low, close: d.close })));
 
       const volSeries = mainChart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "" });
-      volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
+      volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
       volSeries.setData(rawData.map(d => ({
         time: d.time, value: d.volume,
         color: d.close >= d.open ? col.upSoft : col.downSoft,
       })));
 
-      const makeLine = (key, color, width = 1.3, style = LightweightCharts.LineStyle.Solid, showLast = false) => {
-        const s = mainChart.addLineSeries({
+      // 補助線(BB・MA等)がギャップ時の膨張でローソク足を縦に押し潰さないよう、価格軸の自動調整はローソク足本体(＋VWAP)を主役にする！
+      const makeLine = (key, color, width = 1.3, style = LightweightCharts.LineStyle.Solid, showLast = false, excludeAutoscale = true) => {
+        const opts = {
           color, lineWidth: width, lineStyle: style,
           priceLineVisible: false, lastValueVisible: showLast, crosshairMarkerVisible: false,
-        });
+        };
+        if (excludeAutoscale) opts.autoscaleInfoProvider = () => null;
+        const s = mainChart.addLineSeries(opts);
         s.setData(rawData.map(d => (d[key] !== null && d[key] !== undefined) ? { time: d.time, value: d[key] } : { time: d.time }));
         return s;
       };
@@ -2356,7 +2406,7 @@
         ma5: makeLine("ma5", "#facc15", isDaily ? 1.7 : 1.3),
         ma25: makeLine("ma25", "#c084fc", isDaily ? 1.7 : 1.3),
         ma75: makeLine("ma75", "#38bdf8", isDaily ? 1.7 : 1.3),
-        vwap: !isDaily ? makeLine("vwap", "#fb923c", 2.1, LightweightCharts.LineStyle.Solid, true) : null,
+        vwap: !isDaily ? makeLine("vwap", "#fb923c", 2.1, LightweightCharts.LineStyle.Solid, true, false) : null,
       };
 
       let subChart = null;
@@ -2544,7 +2594,7 @@
       seriesMap.volume?.applyOptions({ visible: !!ind.volume });
 
       seriesMap.candle.priceScale().applyOptions({
-        scaleMargins: ind.volume ? { top: 0.14, bottom: 0.20 } : { top: 0.14, bottom: 0.05 },
+        scaleMargins: ind.volume ? { top: 0.08, bottom: 0.15 } : { top: 0.06, bottom: 0.05 },
       });
 
       ctx.levelLines.forEach(line => { try { seriesMap.candle.removePriceLine(line); } catch {} });
